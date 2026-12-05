@@ -66,8 +66,8 @@ router.get('/videos', async (req: Request, res: Response) => {
   }
 });
 
-// GET /api/youtube/sync - Auto-fetch YouTube channel videos using 100% Official Google YouTube Data API v3
-router.get('/youtube/sync', async (req: Request, res: Response) => {
+// GET /api/youtube/sync - Auto-fetch YouTube channel videos using 100% Official Google YouTube Data API v3 (Admin only)
+router.get('/youtube/sync', requireAdminAuth, async (req: Request, res: Response) => {
   try {
     const channelId = String(req.query.channelId || activeYouTubeChannelId || process.env.YOUTUBE_CHANNEL_ID || 'UC8mIipC7suPuBJ_n8kUzkCg').trim();
     if (!channelId) {

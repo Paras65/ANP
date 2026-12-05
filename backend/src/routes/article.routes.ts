@@ -347,17 +347,24 @@ router.post('/articles/scoop', contentCreationLimiter, async (req: Request, res:
     // Resolve Category
     const catDoc = await Category.findOne({ name: /कवर्धा स्पेशल|ताज़ा|नागरिक/i }) || await Category.findOne();
 
-    // Resolve or Create Reporter User
-    let authorUser = await User.findOne({ name: author }) || await User.findOne({ role: 'ADMIN' });
+    // Resolve or reuse shared Citizen Reporter User (avoid unbounded User creation from unauthenticated scoops)
+    let authorUser = await User.findOne({ phone: '9888888888' }) || await User.findOne({ role: 'ADMIN' });
     if (!authorUser) {
       authorUser = await User.create({
         phone: '9888888888',
-        name: author || 'नागरिक पत्रकार',
-        nameHindi: author || 'नागरिक पत्रकार',
+        name: 'नागरिक पत्रकार',
+        nameHindi: 'नागरिक पत्रकार',
         role: 'REPORTER',
         isActive: true
       });
     }
+
+    // Validate coverImage URL scheme (only allow http(s) or root-relative paths)
+    const rawCover = typeof coverImage === 'string' ? coverImage.trim() : '';
+    const safeCoverImage =
+      rawCover && (rawCover.startsWith('https://') || rawCover.startsWith('http://') || rawCover.startsWith('/'))
+        ? rawCover
+        : '/logo.png';
 
     const slug = `scoop-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
 
@@ -366,7 +373,7 @@ router.post('/articles/scoop', contentCreationLimiter, async (req: Request, res:
       slug,
       excerpt: (excerpt || content || '').trim().slice(0, 500),
       content: content || excerpt,
-      coverImage: coverImage || '/logo.png',
+      coverImage: safeCoverImage,
       stateId: stateDoc?._id,
       districtId: districtDoc?._id,
       categoryId: catDoc?._id,

@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { recordSecurityIncident } from '../services/securityAudit.service.js';
+import { getJwtSecret } from '../utils/jwtSecret.js';
 
 export interface AdminAuthRequest extends Request {
   adminUser?: {
@@ -65,7 +66,7 @@ export async function requireAdminAuth(req: Request, res: Response, next: NextFu
       });
     }
 
-    const secret = process.env.JWT_SECRET || 'anp_editorial_desk_pin_hmac_salt_2026';
+    const secret = getJwtSecret();
 
     const decoded = jwt.verify(token, secret, { algorithms: ['HS256'] }) as {
       role: string;
@@ -183,7 +184,7 @@ export async function requireSuperAdminAuth(req: Request, res: Response, next: N
       });
     }
 
-    const secret = process.env.JWT_SECRET || 'anp_editorial_desk_pin_hmac_salt_2026';
+    const secret = getJwtSecret();
 
     const decoded = jwt.verify(token, secret, { algorithms: ['HS256'] }) as {
       role: string;

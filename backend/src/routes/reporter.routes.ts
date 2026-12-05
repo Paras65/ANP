@@ -1,16 +1,32 @@
 import { Router, Request, Response } from 'express';
+import jwt from 'jsonwebtoken';
 import { User } from '../models/User.model.js';
 import { Article } from '../models/Article.model.js';
 import { District } from '../models/District.model.js';
 import { requireAdminAuth } from '../middleware/auth.middleware.js';
 import { contentCreationLimiter } from '../middleware/rateLimiter.middleware.js';
 import { escapeRegex } from '../utils/sanitize.js';
+import { getJwtSecret } from '../utils/jwtSecret.js';
+
+function isAdminCaller(req: Request): boolean {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) return false;
+    const token = authHeader.split(' ')[1];
+    if (!token) return false;
+    const decoded = jwt.verify(token, getJwtSecret(), { algorithms: ['HS256'] }) as { role?: string };
+    return decoded.role === 'admin' || decoded.role === 'super_admin';
+  } catch {
+    return false;
+  }
+}
 
 const router = Router();
 
 // GET /api/reporters - Fetch all Bureau Chiefs & Field Reporters live from MongoDB Atlas
 router.get('/reporters', async (req: Request, res: Response) => {
   try {
+    const includePhone = isAdminCaller(req);
     const reporters = await User.find({ role: { $in: ['REPORTER', 'EDITOR', 'ADMIN'] } })
       .populate('districtId')
       .sort({ createdAt: 1 })
@@ -32,7 +48,7 @@ router.get('/reporters', async (req: Request, res: Response) => {
           _id: r._id.toString(),
           name: r.name,
           nameHindi: r.nameHindi || r.name,
-          phone: r.phone,
+          ...(includePhone ? { phone: r.phone } : {}),
           role: r.role,
           bureau: r.bureau || 'क्षेत्रीय संवाददाता',
           district: r.districtId?.nameHindi || r.districtId?.name || 'कवर्धा',

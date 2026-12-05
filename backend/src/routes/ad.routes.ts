@@ -316,9 +316,23 @@ router.put('/ads/:id', requireAdminAuth, contentCreationLimiter, async (req: Req
       return res.status(400).json({ success: false, error: 'अमान्य विज्ञापन आईडी' });
     }
 
+    // Whitelist allowed update fields (prevent mass-assignment of impressions/clicks/internal fields)
+    const allowedFields: Record<string, any> = {};
+    const { title, clientName, clientPhone, imageUrl, linkUrl, placement, targetDistrict, expiryDate, priority, isActive } = req.body;
+    if (title !== undefined) allowedFields.title = String(title).trim();
+    if (clientName !== undefined) allowedFields.clientName = String(clientName).trim();
+    if (clientPhone !== undefined) allowedFields.clientPhone = String(clientPhone).trim();
+    if (imageUrl !== undefined) allowedFields.imageUrl = String(imageUrl).trim();
+    if (linkUrl !== undefined) allowedFields.linkUrl = String(linkUrl).trim();
+    if (placement !== undefined) allowedFields.placement = placement;
+    if (targetDistrict !== undefined) allowedFields.targetDistrict = String(targetDistrict).trim();
+    if (expiryDate !== undefined) allowedFields.expiryDate = expiryDate ? new Date(expiryDate) : null;
+    if (priority !== undefined) allowedFields.priority = Number(priority) || 0;
+    if (isActive !== undefined) allowedFields.isActive = Boolean(isActive);
+
     const updated = await Advertisement.findByIdAndUpdate(
       id,
-      { $set: req.body },
+      { $set: allowedFields },
       { new: true, runValidators: true }
     );
 

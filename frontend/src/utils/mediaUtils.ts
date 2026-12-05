@@ -1,4 +1,5 @@
 import type { VideoBulletin, InstagramPost } from '../types';
+import { getAuthToken } from '../api/client';
 
 /**
  * Utility functions for actual YouTube & Instagram Reels integration
@@ -305,9 +306,12 @@ export async function syncYouTubeChannelVideos(
     };
   }
 
-  // 1. Official Google YouTube Data API v3 Backend Endpoint
+  // 1. Official Google YouTube Data API v3 Backend Endpoint (Admin Authenticated)
   try {
-    const res = await fetch(`${backendApiUrl}/youtube/sync?channelId=${cleanId}&force=true`);
+    const token = getAuthToken();
+    const res = await fetch(`${backendApiUrl}/youtube/sync?channelId=${cleanId}&force=true`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined
+    });
     if (res.ok) {
       const data = await res.json();
       if (data.success && Array.isArray(data.videos)) {

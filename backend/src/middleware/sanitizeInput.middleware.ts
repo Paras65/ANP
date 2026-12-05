@@ -14,8 +14,14 @@ function cleanObject(obj: any, onThreatDetected?: (key: string) => void): any {
   const cleaned: Record<string, any> = {};
 
   for (const key of Object.keys(obj)) {
-    // Defend against NoSQL Injection: reject keys with $ or .
-    if (key.startsWith('$') || key.includes('.')) {
+    // Defend against Prototype Pollution & NoSQL Injection: reject __proto__, constructor, prototype, $, .
+    if (
+      key === '__proto__' ||
+      key === 'constructor' ||
+      key === 'prototype' ||
+      key.startsWith('$') ||
+      key.includes('.')
+    ) {
       if (onThreatDetected) onThreatDetected(key);
       continue;
     }

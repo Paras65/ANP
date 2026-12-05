@@ -11,6 +11,7 @@ import { Setting } from '../models/Setting.model.js';
 import { BackupSnapshot } from '../models/BackupSnapshot.model.js';
 import { authLimiter } from '../middleware/rateLimiter.middleware.js';
 import { requireSuperAdminAuth } from '../middleware/auth.middleware.js';
+import { getJwtSecret } from '../utils/jwtSecret.js';
 import { 
   getSecurityDashboardStats, 
   clearSecurityLogs, 
@@ -24,13 +25,11 @@ import {
 } from '../services/backup.service.js';
 
 const router = Router();
-const PIN_SALT = process.env.JWT_SECRET || 'anp_super_admin_master_salt_2026';
 
 function generateSuperAdminJwt(): string {
-  const secret = process.env.JWT_SECRET || 'anp_editorial_desk_pin_hmac_salt_2026';
   return jwt.sign(
     { role: 'super_admin', level: 'root', desk: 'security_governance' },
-    secret,
+    getJwtSecret(),
     { expiresIn: '24h' }
   );
 }
@@ -59,8 +58,9 @@ router.post('/auth/login', authLimiter, async (req: Request, res: Response) => {
     }
 
     // Cryptographic constant-time comparison against environment variable
-    const bufInput = Buffer.from(crypto.createHmac('sha256', PIN_SALT).update(`super_admin:${String(pin).trim()}`).digest('hex'));
-    const bufExpected = Buffer.from(crypto.createHmac('sha256', PIN_SALT).update(`super_admin:${expectedMasterPin}`).digest('hex'));
+    const jwtSecret = getJwtSecret();
+    const bufInput = Buffer.from(crypto.createHmac('sha256', jwtSecret).update(`super_admin:${String(pin).trim()}`).digest('hex'));
+    const bufExpected = Buffer.from(crypto.createHmac('sha256', jwtSecret).update(`super_admin:${expectedMasterPin}`).digest('hex'));
     const isMatch = bufInput.length === bufExpected.length && crypto.timingSafeEqual(bufInput, bufExpected);
 
     if (isMatch) {
@@ -69,7 +69,7 @@ router.post('/auth/login', authLimiter, async (req: Request, res: Response) => {
       if (twoFactorStatus.enabled) {
         const tempToken = jwt.sign(
           { role: 'super_admin_temp_2fa', desk: 'security_governance' },
-          PIN_SALT,
+          jwtSecret,
           { expiresIn: '5m' }
         );
         return res.json({
@@ -117,7 +117,7 @@ router.post('/auth/verify-2fa', authLimiter, async (req: Request, res: Response)
 
     let decoded: any;
     try {
-      decoded = jwt.verify(tempToken, PIN_SALT);
+      decoded = jwt.verify(tempToken, getJwtSecret(), { algorithms: ['HS256'] });
       if (decoded.role !== 'super_admin_temp_2fa') throw new Error('Invalid token');
     } catch {
       return res.status(401).json({ success: false, message: '2FA सत्र समाप्त या अमान्य है। कृपया पुनः मास्टर पिन दर्ज करें।' });

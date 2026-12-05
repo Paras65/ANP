@@ -4,6 +4,7 @@ import jwt from 'jsonwebtoken';
 import { requireAdminAuth } from '../middleware/auth.middleware.js';
 import { authLimiter } from '../middleware/rateLimiter.middleware.js';
 import { TwoFactorService } from '../services/twoFactor.service.js';
+import { getJwtSecret } from '../utils/jwtSecret.js';
 import { 
   recordSecurityIncident, 
   getSecurityDashboardStats, 
@@ -11,13 +12,11 @@ import {
 } from '../services/securityAudit.service.js';
 
 const router = Router();
-const PIN_SALT = process.env.JWT_SECRET || 'anp_editorial_desk_pin_hmac_salt_2026';
 
 function generateAdminJwt(): string {
-  const secret = process.env.JWT_SECRET || 'anp_editorial_desk_pin_hmac_salt_2026';
   return jwt.sign(
     { role: 'admin', desk: 'editorial' },
-    secret,
+    getJwtSecret(),
     { expiresIn: '7d' }
   );
 }
@@ -46,8 +45,9 @@ router.post('/auth/verify-admin', authLimiter, async (req: Request, res: Respons
     }
 
     // Constant-time cryptographic comparison (Defeats timing attacks, validates ONLY from ENV)
-    const bufInput = Buffer.from(crypto.createHmac('sha256', PIN_SALT).update(String(pin).trim()).digest('hex'));
-    const bufExpected = Buffer.from(crypto.createHmac('sha256', PIN_SALT).update(expectedPin).digest('hex'));
+    const jwtSecret = getJwtSecret();
+    const bufInput = Buffer.from(crypto.createHmac('sha256', jwtSecret).update(String(pin).trim()).digest('hex'));
+    const bufExpected = Buffer.from(crypto.createHmac('sha256', jwtSecret).update(expectedPin).digest('hex'));
     const isMatch = bufInput.length === bufExpected.length && crypto.timingSafeEqual(bufInput, bufExpected);
 
     if (isMatch) {
@@ -56,7 +56,7 @@ router.post('/auth/verify-admin', authLimiter, async (req: Request, res: Respons
       if (twoFactorStatus.enabled) {
         const tempToken = jwt.sign(
           { role: 'admin_temp_2fa', desk: 'editorial' },
-          PIN_SALT,
+          jwtSecret,
           { expiresIn: '5m' }
         );
         return res.json({
@@ -104,7 +104,7 @@ router.post('/auth/verify-2fa', authLimiter, async (req: Request, res: Response)
 
     let decoded: any;
     try {
-      decoded = jwt.verify(tempToken, PIN_SALT);
+      decoded = jwt.verify(tempToken, getJwtSecret(), { algorithms: ['HS256'] });
       if (decoded.role !== 'admin_temp_2fa') throw new Error('Invalid token');
     } catch {
       return res.status(401).json({ success: false, message: '2FA सत्र समाप्त या अमान्य है। कृपया पुनः पिन दर्ज करें।' });
