@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import crypto from 'crypto';
 import mongoose from 'mongoose';
 import { Video } from '../models/Video.model.js';
 import { Reel } from '../models/Reel.model.js';
@@ -647,6 +648,58 @@ router.delete('/reels/:id/comments/:commentId', requireAdminAuth, async (req: Re
     });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// POST /api/media/cloudinary-signature - Generate signed Cloudinary upload params (Admin only, secret never leaves server)
+router.post('/media/cloudinary-signature', requireAdminAuth, contentCreationLimiter, async (_req: Request, res: Response) => {
+  try {
+    const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
+    const apiKey = process.env.CLOUDINARY_API_KEY?.trim();
+    const apiSecret = process.env.CLOUDINARY_API_SECRET?.trim();
+    const uploadPreset = process.env.CLOUDINARY_UPLOAD_PRESET?.trim();
+
+    if (!cloudName || !apiKey || !apiSecret) {
+      return res.status(503).json({
+        success: false,
+        message: 'Cloudinary क्लाउड स्टोरेज सर्वर एनवायरनमेंट में कॉन्फ़िगर नहीं है।'
+      });
+    }
+
+    const timestamp = Math.floor(Date.now() / 1000);
+    const folder = 'ambition-news';
+
+    // Cloudinary requires alphabetical sorting of signed parameters before appending apiSecret
+    const paramsToSign: Record<string, string | number> = {
+      folder,
+      timestamp,
+      ...(uploadPreset ? { upload_preset: uploadPreset } : {})
+    };
+
+    const paramString = Object.keys(paramsToSign)
+      .sort()
+      .map((k) => `${k}=${paramsToSign[k]}`)
+      .join('&');
+
+    const signature = crypto
+      .createHash('sha1')
+      .update(`${paramString}${apiSecret}`)
+      .digest('hex');
+
+    res.json({
+      success: true,
+      data: {
+        cloudName,
+        apiKey,
+        timestamp,
+        folder,
+        signature,
+        ...(uploadPreset ? { uploadPreset } : {})
+      }
+    });
+  } catch (err: any) {
+    logger.error('Error generating Cloudinary signature:', err);
+    res.status(500).json({ success: false, message: 'Cloudinary सिग्नेचर बनाने में त्रुटि आई' });
   }
 });
 

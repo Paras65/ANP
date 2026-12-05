@@ -18,6 +18,7 @@ import {
   Sparkles,
   ExternalLink,
   Tv,
+  Loader2,
   Film,
   RefreshCw,
   Zap,
@@ -50,6 +51,7 @@ import { WhatsAppIcon } from './SocialIcons';
 import api, { setAuthToken, clearAllAuthTokens, persistAuthToken } from '../api/client';
 import { SOCIAL_LINKS, DEFAULT_SPONSOR_ADS } from '../data/mockData';
 import { notifyToast, notifyConfirm } from '../utils/appNotify';
+import { uploadImageToCloudinary } from '../utils/cloudinaryUpload';
 import { WhatsAppBulletinModal } from './WhatsAppBulletinModal';
 import { NewsCardGeneratorModal } from './NewsCardGeneratorModal';
 import { PaginationBar } from './common/PaginationBar';
@@ -1128,16 +1130,23 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     setIsFeatured(false);
   };
 
-  // Local File Upload Handler with Storage & Base64 Bloat Protection (Edge Case 5.1)
-  const handleImageFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Local File Upload Handler -> Signed Cloudinary Cloud Upload (Zero Base64 DB Bloat)
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const handleImageFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-      notifyToast('कृपया 5 MB से छोटी फोटो चुनें', 'warning');
-      return;
+
+    setIsUploadingImage(true);
+    try {
+      const secureUrl = await uploadImageToCloudinary(file);
+      setCoverImage(secureUrl);
+      notifyToast('✅ फ़ोटो सफलतापूर्वक Cloudinary पर अपलोड हो गई!', 'success');
+    } catch (err: any) {
+      notifyToast(err?.response?.data?.message || err?.message || 'फ़ोटो अपलोड करने में त्रुटि आई', 'error');
+    } finally {
+      setIsUploadingImage(false);
+      e.target.value = '';
     }
-    // Inform editor about web URL standard to protect 512MB MongoDB Atlas storage
-    notifyToast('📌 डेटाबेस स्टोरेज सुरक्षा नोट:\nMongoDB Atlas में 512MB स्टोरेज सीमा बनाए रखने के लिए बेस64 छवियां डेटाबेस में ब्लॉक हैं।\nकृपया विषय-वार त्वरित प्रीसेट्स चुनें या वैध वेब URL दर्ज करें।', 'info');
   };
 
   // Delete Confirmation Handler
@@ -2219,11 +2228,21 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     </label>
                     <button
                       type="button"
+                      disabled={isUploadingImage}
                       onClick={() => fileInputRef.current?.click()}
-                      className="text-xs bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-2.5 py-1 rounded-lg flex items-center gap-1 shadow-sm transition active:scale-95"
+                      className="text-xs bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-bold px-2.5 py-1 rounded-lg flex items-center gap-1 shadow-sm transition active:scale-95 cursor-pointer"
                     >
-                      <Upload size={12} />
-                      <span>गैलरी / कैमरा से चुनें</span>
+                      {isUploadingImage ? (
+                        <>
+                          <Loader2 size={12} className="animate-spin" />
+                          <span>अपलोड हो रहा है...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Upload size={12} />
+                          <span>गैलरी / कैमरा से चुनें</span>
+                        </>
+                      )}
                     </button>
                     <input 
                       type="file"
