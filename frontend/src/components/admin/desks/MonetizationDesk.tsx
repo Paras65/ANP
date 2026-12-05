@@ -405,7 +405,7 @@ export const MonetizationDesk: React.FC<MonetizationDeskProps> = ({
               <input
                 type="url"
                 required
-                placeholder="https://images.unsplash.com/... या CDN लिंक"
+                placeholder="https://res.cloudinary.com/... या बैनर अपलोड करें"
                 value={adForm.imageUrl}
                 onChange={e => setAdForm({ ...adForm, imageUrl: e.target.value })}
                 className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-medium outline-none transition ${

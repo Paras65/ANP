@@ -216,7 +216,7 @@ export const ReportersDesk: React.FC<ReportersDeskProps> = ({
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="relative shrink-0">
                       <img 
-                        src={rep.photoUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80'} 
+                        src={rep.photoUrl || '/logo-192.webp'} 
                         alt={rep.name}
                         className={`w-11 h-11 rounded-xl object-cover border ${
                           isDark ? 'bg-slate-900 border-white/10' : 'bg-slate-200 border-slate-300'

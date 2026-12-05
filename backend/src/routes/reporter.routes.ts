@@ -54,7 +54,7 @@ router.get('/reporters', async (req: Request, res: Response) => {
           district: r.districtId?.nameHindi || r.districtId?.name || 'कवर्धा',
           districtId: r.districtId?._id?.toString(),
           reporterIdCode: r.reporterIdCode || `ANP-${r._id.toString().slice(-4).toUpperCase()}`,
-          photoUrl: r.photoUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80',
+          photoUrl: r.photoUrl || '/logo-192.webp',
           articlesCount: count,
           isActive: r.isActive !== false,
           createdAt: r.createdAt
@@ -100,7 +100,7 @@ router.post('/reporters', requireAdminAuth, contentCreationLimiter, async (req: 
         districtId: districtDoc?._id,
         role: role === 'EDITOR' ? 'EDITOR' : 'REPORTER',
         reporterIdCode: generatedCode,
-        photoUrl: photoUrl?.trim() || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80',
+        photoUrl: photoUrl?.trim() || '/logo-192.webp',
         isActive: true
       },
       { upsert: true, new: true, setDefaultsOnInsert: true }

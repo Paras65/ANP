@@ -279,7 +279,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const [repDistrict, setRepDistrict] = useState('कवर्धा');
   const [repRole, setRepRole] = useState<'REPORTER' | 'EDITOR'>('REPORTER');
   const [repCode, setRepCode] = useState('');
-  const [repPhoto, setRepPhoto] = useState('https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80');
+  const [repPhoto, setRepPhoto] = useState('/logo-192.webp');
 
   const handleOpenAddReporter = () => {
     setEditingReporter(null);
@@ -290,7 +290,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     setRepDistrict('कवर्धा');
     setRepRole('REPORTER');
     setRepCode(`ANP-CG-${Math.floor(100 + Math.random() * 900)}`);
-    setRepPhoto('https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80');
+    setRepPhoto('/logo-192.webp');
     setShowReporterModal(true);
   };
 
@@ -319,7 +319,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       district: repDistrict.trim(),
       role: repRole,
       reporterIdCode: repCode.trim() || `ANP-CG-${Math.floor(100 + Math.random() * 900)}`,
-      photoUrl: repPhoto.trim() || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80',
+      photoUrl: repPhoto.trim() || '/logo-192.webp',
       isActive: true
     };
 
@@ -1013,9 +1013,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const [district, setDistrict] = useState('कबीरधाम (कवर्धा)');
   const [category, setCategory] = useState('🔴 कवर्धा स्पेशल');
   const [author, setAuthor] = useState('कवर्धा डेस्क प्रभारी (मुख्य संपादक)');
-  const [coverImage, setCoverImage] = useState(
-    'https://images.unsplash.com/photo-1544735716-392fe2489ffa?w=1000&auto=format&fit=crop&q=80'
-  );
+  const [coverImage, setCoverImage] = useState('/logo-512.webp');
   const [isBreaking, setIsBreaking] = useState(false);
   const [isFeatured, setIsFeatured] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -1110,7 +1108,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     setDistrict(art.district || 'कबीरधाम (कवर्धा)');
     setCategory(art.category || '🔴 कवर्धा स्पेशल');
     setAuthor(art.author || 'एम्बिशन ब्यूरो प्रतिनिधि');
-    setCoverImage(art.coverImage || 'https://images.unsplash.com/photo-1544735716-392fe2489ffa?w=1000&auto=format&fit=crop&q=80');
+    setCoverImage(art.coverImage || '/logo-512.webp');
     setIsBreaking(Boolean(art.isBreaking));
     setIsFeatured(Boolean(art.isFeatured));
     setActiveTab('create');
@@ -1125,7 +1123,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     setDistrict('कबीरधाम (कवर्धा)');
     setCategory('🔴 कवर्धा स्पेशल');
     setAuthor('कवर्धा डेस्क प्रभारी (मुख्य संपादक)');
-    setCoverImage('https://images.unsplash.com/photo-1544735716-392fe2489ffa?w=1000&auto=format&fit=crop&q=80');
+    setCoverImage('/logo-512.webp');
     setIsBreaking(false);
     setIsFeatured(false);
   };
@@ -1175,7 +1173,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     // Edge Case 5.1: If coverImage is a base64 string, sanitize it
     let safeCover = coverImage;
     if (safeCover && (safeCover.startsWith('data:image/') || safeCover.startsWith('data:application/'))) {
-      safeCover = 'https://images.unsplash.com/photo-1544735716-392fe2489ffa?w=1000&auto=format&fit=crop&q=80';
+      safeCover = '/logo-512.webp';
       setCoverImage(safeCover);
     }
 
@@ -2255,18 +2253,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
                   <div className="flex flex-wrap gap-2 mb-2">
                     {[
-                      { label: '🌾 कृषि/मंडी', url: 'https://images.unsplash.com/photo-1589923188900-85dae523342b?w=1000&auto=format&fit=crop&q=80' },
-                      { label: '🚔 पुलिस/सुरक्षा', url: 'https://images.unsplash.com/photo-1589829545856-d10d557cf95f?w=1000&auto=format&fit=crop&q=80' },
-                      { label: '🚗 सड़क दुर्घटना', url: 'https://images.unsplash.com/photo-1568605117036-5fe5e7bab0b7?w=1000&auto=format&fit=crop&q=80' },
-                      { label: '🌦️ मौसम/चिल्फी', url: 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=1000&auto=format&fit=crop&q=80' },
-                      { label: '🛕 भोरमदेव/धरोहर', url: 'https://images.unsplash.com/photo-1544735716-392fe2489ffa?w=1000&auto=format&fit=crop&q=80' },
-                      { label: '🏗️ विकास/सड़क', url: 'https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=1000&auto=format&fit=crop&q=80' },
-                      { label: '🏛️ शासन/मंत्रालय', url: 'https://images.unsplash.com/photo-1541872703-74c5e44368f9?w=1000&auto=format&fit=crop&q=80' },
-                      { label: '🏥 स्वास्थ्य/अस्पताल', url: 'https://images.unsplash.com/photo-1538108149393-fbbd81895907?w=1000&auto=format&fit=crop&q=80' },
-                      { label: '🎓 शिक्षा/युवा', url: 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?w=1000&auto=format&fit=crop&q=80' },
-                      { label: '⚖️ न्यायालय/प्रशासन', url: 'https://images.unsplash.com/photo-1589829545856-d10d557cf95f?w=1000&auto=format&fit=crop&q=80' },
-                      { label: '🏆 खेलकूद', url: 'https://images.unsplash.com/photo-1461896836934-ffe607ba8211?w=1000&auto=format&fit=crop&q=80' },
-                      { label: '🔴 Ambition लोगो', url: '/logo.png' }
+                      { label: '🔴 Ambition लोगो', url: '/logo-512.webp' }
                     ].map((p, idx) => (
                       <button
                         key={idx}
@@ -4079,7 +4066,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               <div className="flex flex-col items-center text-center py-4 relative">
                 <div className="w-24 h-24 rounded-2xl overflow-hidden p-1 bg-gradient-to-tr from-amber-500 to-red-600 shadow-xl relative">
                   <img 
-                    src={idCardReporter.photoUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80'} 
+                    src={idCardReporter.photoUrl || '/logo-192.webp'} 
                     alt={idCardReporter.name}
                     className="w-full h-full object-cover rounded-xl bg-slate-900" 
                   />
