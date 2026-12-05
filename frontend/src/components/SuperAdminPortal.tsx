@@ -25,7 +25,7 @@ import {
   Calendar,
   Layers
 } from 'lucide-react';
-import api, { setSuperAdminToken } from '../api/client';
+import api, { setSuperAdminToken, clearAllAuthTokens, persistAuthToken } from '../api/client';
 import { SecurityMonitorView } from './SecurityMonitorView';
 import { notifyToast, notifyConfirm } from '../utils/appNotify';
 
@@ -93,15 +93,40 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
   const [twoFactorError, setTwoFactorError] = useState<string | null>(null);
   const [isVerifying2FA, setIsVerifying2FA] = useState(false);
 
-  // Restore session token if available
+  // Restore session token if available + listen for 401 expiry & multi-tab logout
   useEffect(() => {
-    const token = sessionStorage.getItem('anp_super_admin_token') || localStorage.getItem('anp_super_admin_token');
-    if (token) {
-      setSuperAdminToken(token);
-      setIsAuthenticated(true);
-    } else {
+    const syncAuth = () => {
+      const token = sessionStorage.getItem('anp_super_admin_token') || localStorage.getItem('anp_super_admin_token');
+      if (token) {
+        setSuperAdminToken(token);
+        setIsAuthenticated(true);
+      } else {
+        setSuperAdminToken(null);
+        setIsAuthenticated(false);
+      }
+    };
+
+    syncAuth();
+
+    const handleExpired = () => {
       setIsAuthenticated(false);
-    }
+      setIs2FARequired(false);
+      setTemp2FAToken('');
+      notifyToast('⚠️ सुपर एडमिन सत्र समाप्त हो गया है, कृपया पुनः लॉगिन करें', 'warning');
+    };
+
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === 'anp_super_admin_token' || e.key === null) {
+        syncAuth();
+      }
+    };
+
+    window.addEventListener('anp:auth-expired', handleExpired);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener('anp:auth-expired', handleExpired);
+      window.removeEventListener('storage', handleStorage);
+    };
   }, []);
 
   // Navigation State
@@ -212,14 +237,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
 
       // Direct Login (2FA not enabled)
       if (res.data?.success && res.data?.token) {
-        setSuperAdminToken(res.data.token);
-        if (rememberSession) {
-          localStorage.setItem('anp_super_admin_token', res.data.token);
-          localStorage.setItem('anp_super_admin_auth', 'true');
-        } else {
-          sessionStorage.setItem('anp_super_admin_token', res.data.token);
-          sessionStorage.setItem('anp_super_admin_auth', 'true');
-        }
+        persistAuthToken('super_admin', res.data.token, rememberSession);
         setIsAuthenticated(true);
         setMasterPin('');
       } else {
@@ -239,6 +257,11 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
       setTwoFactorError('कृपया 6-अंकों का Authenticator कोड या बैकअप कोड दर्ज करें');
       return;
     }
+    if (!temp2FAToken) {
+      setIs2FARequired(false);
+      setAuthError('2FA सत्र समाप्त। कृपया पुनः मास्टर पिन दर्ज करें।');
+      return;
+    }
 
     setIsVerifying2FA(true);
     setTwoFactorError(null);
@@ -250,14 +273,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
       });
 
       if (res.data?.success && res.data?.token) {
-        setSuperAdminToken(res.data.token);
-        if (rememberSession) {
-          localStorage.setItem('anp_super_admin_token', res.data.token);
-          localStorage.setItem('anp_super_admin_auth', 'true');
-        } else {
-          sessionStorage.setItem('anp_super_admin_token', res.data.token);
-          sessionStorage.setItem('anp_super_admin_auth', 'true');
-        }
+        persistAuthToken('super_admin', res.data.token, rememberSession);
         setIsAuthenticated(true);
         setIs2FARequired(false);
         setTwoFactorInput('');
@@ -274,13 +290,11 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
 
   // Logout Handler
   const handleLogout = () => {
-    setSuperAdminToken(null);
-    localStorage.removeItem('anp_super_admin_token');
-    sessionStorage.removeItem('anp_super_admin_token');
-    localStorage.removeItem('anp_super_admin_auth');
-    sessionStorage.removeItem('anp_super_admin_auth');
+    clearAllAuthTokens();
     setIsAuthenticated(false);
     setIs2FARequired(false);
+    setTemp2FAToken('');
+    setTwoFactorInput('');
     setMasterPin('');
   };
 

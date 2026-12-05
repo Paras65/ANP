@@ -47,7 +47,7 @@ import {
 import type { Article, DistrictItem, VideoBulletin, InstagramPost, MandiRate, Reporter, Advertisement, AdPlacement, MonetizationSettings } from '../types';
 import { parseYouTubeUrl, extractYouTubeChannelId, syncYouTubeChannelVideos, parseReelMedia } from '../utils/mediaUtils';
 import { WhatsAppIcon } from './SocialIcons';
-import api, { setAuthToken } from '../api/client';
+import api, { setAuthToken, clearAllAuthTokens, persistAuthToken } from '../api/client';
 import { SOCIAL_LINKS, DEFAULT_SPONSOR_ADS } from '../data/mockData';
 import { notifyToast, notifyConfirm } from '../utils/appNotify';
 import { WhatsAppBulletinModal } from './WhatsAppBulletinModal';
@@ -590,19 +590,44 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  // Restore session token if available (accepts both Admin and Super Admin tokens)
+  // Restore session token if available + listen for 401 expiry & multi-tab logout
   useEffect(() => {
-    const token =
-      sessionStorage.getItem('anp_admin_token') ||
-      localStorage.getItem('anp_admin_token') ||
-      sessionStorage.getItem('anp_super_admin_token') ||
-      localStorage.getItem('anp_super_admin_token');
-    if (token) {
-      setAuthToken(token);
-      setIsAuthenticated(true);
-    } else {
+    const syncAuth = () => {
+      const token =
+        sessionStorage.getItem('anp_admin_token') ||
+        localStorage.getItem('anp_admin_token') ||
+        sessionStorage.getItem('anp_super_admin_token') ||
+        localStorage.getItem('anp_super_admin_token');
+      if (token) {
+        setAuthToken(token);
+        setIsAuthenticated(true);
+      } else {
+        setAuthToken(null);
+        setIsAuthenticated(false);
+      }
+    };
+
+    syncAuth();
+
+    const handleExpired = () => {
       setIsAuthenticated(false);
-    }
+      setIs2FARequiredAdmin(false);
+      setAdminTemp2FAToken(null);
+      notifyToast('⚠️ सत्र समाप्त हो गया है, कृपया पुनः लॉगिन करें', 'warning');
+    };
+
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === 'anp_admin_token' || e.key === 'anp_super_admin_token' || e.key === null) {
+        syncAuth();
+      }
+    };
+
+    window.addEventListener('anp:auth-expired', handleExpired);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener('anp:auth-expired', handleExpired);
+      window.removeEventListener('storage', handleStorage);
+    };
   }, []);
 
   // Verify Password strictly with backend (Validated exclusively via process.env.ADMIN_PIN)
@@ -626,14 +651,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         }
 
         if (res.data?.token) {
-          setAuthToken(res.data.token);
-          if (rememberMe) {
-            localStorage.setItem('anp_admin_token', res.data.token);
-            localStorage.setItem('anp_admin_auth', 'true');
-          } else {
-            sessionStorage.setItem('anp_admin_token', res.data.token);
-            sessionStorage.setItem('anp_admin_auth', 'true');
-          }
+          persistAuthToken('admin', res.data.token, rememberMe);
         }
         setIsAuthenticated(true);
         setAdminPassword('');
@@ -669,14 +687,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       });
 
       if (res.data?.success && res.data?.token) {
-        setAuthToken(res.data.token);
-        if (rememberMe) {
-          localStorage.setItem('anp_admin_token', res.data.token);
-          localStorage.setItem('anp_admin_auth', 'true');
-        } else {
-          sessionStorage.setItem('anp_admin_token', res.data.token);
-          sessionStorage.setItem('anp_admin_auth', 'true');
-        }
+        persistAuthToken('admin', res.data.token, rememberMe);
         setIsAuthenticated(true);
         setIs2FARequiredAdmin(false);
         setAdminTemp2FAToken(null);
@@ -691,11 +702,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   };
 
   const handleLogout = () => {
-    setAuthToken(null);
-    localStorage.removeItem('anp_admin_auth');
-    sessionStorage.removeItem('anp_admin_auth');
-    localStorage.removeItem('anp_admin_token');
-    sessionStorage.removeItem('anp_admin_token');
+    clearAllAuthTokens();
     setIsAuthenticated(false);
     setIs2FARequiredAdmin(false);
     setAdminTemp2FAToken(null);
