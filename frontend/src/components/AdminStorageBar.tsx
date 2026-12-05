@@ -16,7 +16,7 @@ interface StorageStatusData {
     limitBytes?: number;
     resources?: number;
   };
-  cleanupCounts: {
+  cleanupCounts?: {
     trashedArticles: number;
     oldArticles90d: number;
     securityLogsCount: number;
@@ -25,6 +25,7 @@ interface StorageStatusData {
 
 interface AdminStorageBarProps {
   isDark: boolean;
+  readOnly?: boolean;
   refreshTrigger?: number;
   onCleanupComplete?: () => void;
 }
@@ -35,7 +36,12 @@ function formatBytes(bytes = 0): string {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
-export const AdminStorageBar: React.FC<AdminStorageBarProps> = ({ isDark, refreshTrigger = 0, onCleanupComplete }) => {
+export const AdminStorageBar: React.FC<AdminStorageBarProps> = ({
+  isDark,
+  readOnly = false,
+  refreshTrigger = 0,
+  onCleanupComplete
+}) => {
   const [status, setStatus] = useState<StorageStatusData | null>(null);
   const [loading, setLoading] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
@@ -43,7 +49,8 @@ export const AdminStorageBar: React.FC<AdminStorageBarProps> = ({ isDark, refres
   const fetchStorage = async () => {
     setLoading(true);
     try {
-      const res = await api.get<{ success: boolean; data?: StorageStatusData }>('/super-admin/storage-status');
+      const endpoint = readOnly ? '/admin/storage-status' : '/super-admin/storage-status';
+      const res = await api.get<{ success: boolean; data?: StorageStatusData }>(endpoint);
       if (res.data?.success && res.data.data) {
         setStatus(res.data.data);
       }
@@ -143,7 +150,9 @@ export const AdminStorageBar: React.FC<AdminStorageBarProps> = ({ isDark, refres
               {(isCritical || isWarning) && (
                 <p className="text-[10px] text-amber-400 font-semibold mt-1 flex items-center gap-1">
                   <AlertTriangle size={11} />
-                  स्टोरेज बढ़ रहा है — पहले बैकअप लें, फिर पुराना डेटा साफ़ करें।
+                  {readOnly
+                    ? 'स्टोरेज भर रहा है — कृपया Super Admin को बैकअप व क्लीनअप के लिए सूचित करें।'
+                    : 'स्टोरेज बढ़ रहा है — पहले बैकअप लें, फिर पुराना डेटा साफ़ करें।'}
                 </p>
               )}
             </div>
@@ -176,69 +185,74 @@ export const AdminStorageBar: React.FC<AdminStorageBarProps> = ({ isDark, refres
             )}
           </div>
 
-          {/* Backup & Cleanup Actions */}
+          {/* Backup & Cleanup Actions (Super Admin only when readOnly=false) */}
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              disabled={busyAction !== null}
-              onClick={handleDownloadBackup}
-              className="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white flex items-center gap-1.5 transition cursor-pointer"
-            >
-              <Download size={12} />
-              <span>{busyAction === 'backup' ? 'तैयार हो रहा...' : 'बैकअप लें (JSON)'}</span>
-            </button>
+            {!readOnly && (
+              <>
+                <button
+                  type="button"
+                  disabled={busyAction !== null}
+                  onClick={handleDownloadBackup}
+                  className="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white flex items-center gap-1.5 transition cursor-pointer"
+                >
+                  <Download size={12} />
+                  <span>{busyAction === 'backup' ? 'तैयार हो रहा...' : 'बैकअप लें (JSON)'}</span>
+                </button>
 
-            {status.cleanupCounts.trashedArticles > 0 && (
-              <button
-                type="button"
-                disabled={busyAction !== null}
-                onClick={() =>
-                  handleCleanup(
-                    'purge_trash',
-                    `क्या आप ट्रैश में पड़ी ${status.cleanupCounts.trashedArticles} खबरों को स्थायी रूप से हटाना चाहते हैं?`
-                  )
-                }
-                className="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-rose-600/90 hover:bg-rose-500 disabled:opacity-50 text-white flex items-center gap-1.5 transition cursor-pointer"
-              >
-                <Trash2 size={12} />
-                <span>ट्रैश खाली करें ({status.cleanupCounts.trashedArticles})</span>
-              </button>
-            )}
+                {status.cleanupCounts && status.cleanupCounts.trashedArticles > 0 && (
+                  <button
+                    type="button"
+                    disabled={busyAction !== null}
+                    onClick={() =>
+                      handleCleanup(
+                        'purge_trash',
+                        `क्या आप ट्रैश में पड़ी ${status.cleanupCounts!.trashedArticles} खबरों को स्थायी रूप से हटाना चाहते हैं?`
+                      )
+                    }
+                    className="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-rose-600/90 hover:bg-rose-500 disabled:opacity-50 text-white flex items-center gap-1.5 transition cursor-pointer"
+                  >
+                    <Trash2 size={12} />
+                    <span>ट्रैश खाली करें ({status.cleanupCounts.trashedArticles})</span>
+                  </button>
+                )}
 
-            {status.cleanupCounts.oldArticles90d > 0 && (
-              <button
-                type="button"
-                disabled={busyAction !== null}
-                onClick={() =>
-                  handleCleanup(
-                    'purge_old_articles',
-                    isCritical
-                      ? `स्टोरेज 85% से अधिक भरा है — कृपया पहले "बैकअप लें (JSON)" दबाकर बैकअप डाउनलोड करें। क्या आप 90+ दिन पुरानी ${status.cleanupCounts.oldArticles90d} सामान्य खबरें हटाना चाहते हैं?`
-                      : `90+ दिन पुरानी ${status.cleanupCounts.oldArticles90d} सामान्य खबरें हटाई जाएंगी (हटाने से पहले सर्वर पर ऑटो-बैकअप भी सेव होगा)। क्या आगे बढ़ें?`
-                  )
-                }
-                className="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white flex items-center gap-1.5 transition cursor-pointer"
-              >
-                <Trash2 size={12} />
-                <span>90+ दिन पुरानी हटाएं ({status.cleanupCounts.oldArticles90d})</span>
-              </button>
-            )}
+                {status.cleanupCounts && status.cleanupCounts.oldArticles90d > 0 && (
+                  <button
+                    type="button"
+                    disabled={busyAction !== null}
+                    onClick={() =>
+                      handleCleanup(
+                        'purge_old_articles',
+                        isCritical
+                          ? `स्टोरेज 85% से अधिक भरा है — कृपया पहले "बैकअप लें (JSON)" दबाकर बैकअप डाउनलोड करें। क्या आप 90+ दिन पुरानी ${status.cleanupCounts!.oldArticles90d} सामान्य खबरें हटाना चाहते हैं?`
+                          : `90+ दिन पुरानी ${status.cleanupCounts!.oldArticles90d} सामान्य खबरें हटाई जाएंगी (हटाने से पहले सर्वर पर ऑटो-बैकअप भी सेव होगा)। क्या आगे बढ़ें?`
+                      )
+                    }
+                    className="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white flex items-center gap-1.5 transition cursor-pointer"
+                  >
+                    <Trash2 size={12} />
+                    <span>90+ दिन पुरानी हटाएं ({status.cleanupCounts.oldArticles90d})</span>
+                  </button>
+                )}
 
-            {(status.cleanupCounts.securityLogsCount > 50 || (isWarning && status.cleanupCounts.securityLogsCount > 0)) && (
-              <button
-                type="button"
-                disabled={busyAction !== null}
-                onClick={() =>
-                  handleCleanup(
-                    'purge_old_logs',
-                    'क्या आप 30+ दिन पुराने सुरक्षा ऑडिट लॉग हटाकर डेटाबेस स्पेस खाली करना चाहते हैं?'
-                  )
-                }
-                className="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-slate-700 hover:bg-slate-600 disabled:opacity-50 text-white flex items-center gap-1.5 transition cursor-pointer"
-              >
-                <Trash2 size={12} />
-                <span>पुराने लॉग साफ़ करें</span>
-              </button>
+                {status.cleanupCounts &&
+                  (status.cleanupCounts.securityLogsCount > 50 || (isWarning && status.cleanupCounts.securityLogsCount > 0)) && (
+                    <button
+                      type="button"
+                      disabled={busyAction !== null}
+                      onClick={() =>
+                        handleCleanup(
+                          'purge_old_logs',
+                          'क्या आप 30+ दिन पुराने सुरक्षा ऑडिट लॉग हटाकर डेटाबेस स्पेस खाली करना चाहते हैं?'
+                        )
+                      }
+                      className="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-slate-700 hover:bg-slate-600 disabled:opacity-50 text-white flex items-center gap-1.5 transition cursor-pointer"
+                    >
+                      <Trash2 size={12} />
+                      <span>पुराने लॉग साफ़ करें</span>
+                    </button>
+                  )}
+              </>
             )}
 
             <button

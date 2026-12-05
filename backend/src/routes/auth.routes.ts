@@ -5,6 +5,7 @@ import { requireAdminAuth } from '../middleware/auth.middleware.js';
 import { authLimiter } from '../middleware/rateLimiter.middleware.js';
 import { TwoFactorService } from '../services/twoFactor.service.js';
 import { getJwtSecret, getPinDigest, getClientIp } from '../utils/jwtSecret.js';
+import { getStorageStatus } from '../services/storageStatus.service.js';
 import { 
   recordSecurityIncident, 
   getSecurityDashboardStats, 
@@ -257,6 +258,16 @@ router.post('/admin/security/test-probe', requireAdminAuth, async (req: Request,
     res.json({ success: true, message: 'सुरक्षा टेस्ट प्रोब रिकॉर्ड हो गया! नीचे सूची रिफ्रेश करें।' });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 11. GET /api/admin/storage-status - Read-only MongoDB & Cloudinary storage usage meter for Admin
+router.get('/admin/storage-status', requireAdminAuth, async (_req: Request, res: Response) => {
+  try {
+    const data = await getStorageStatus(false);
+    res.json({ success: true, data });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: 'स्टोरेज स्थिति लोड करने में त्रुटि', error: err.message });
   }
 });
 
