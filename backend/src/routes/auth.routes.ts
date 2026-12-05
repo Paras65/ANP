@@ -1,10 +1,14 @@
 import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
+import mongoose from 'mongoose';
 import { requireAdminAuth } from '../middleware/auth.middleware.js';
 import { authLimiter } from '../middleware/rateLimiter.middleware.js';
 import { TwoFactorService } from '../services/twoFactor.service.js';
 import { getJwtSecret, getPinDigest, getClientIp } from '../utils/jwtSecret.js';
+import { Article } from '../models/Article.model.js';
+import { SecurityLog } from '../models/SecurityLog.model.js';
+import { generateFullDatabaseSnapshot, createInternalSnapshot } from '../services/backup.service.js';
 import { 
   recordSecurityIncident, 
   getSecurityDashboardStats, 
@@ -257,6 +261,147 @@ router.post('/admin/security/test-probe', requireAdminAuth, async (req: Request,
     res.json({ success: true, message: 'सुरक्षा टेस्ट प्रोब रिकॉर्ड हो गया! नीचे सूची रिफ्रेश करें।' });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 11. GET /api/admin/storage-status - Live MongoDB (512MB) & Cloudinary storage quota telemetry
+router.get('/admin/storage-status', requireAdminAuth, async (_req: Request, res: Response) => {
+  try {
+    const db = mongoose.connection.db;
+    const mongoLimitBytes = 512 * 1024 * 1024; // 512 MB Atlas M0 Free Tier
+    let mongoUsedBytes = 0;
+    let mongoDataBytes = 0;
+
+    if (db) {
+      const stats = await db.stats();
+      mongoDataBytes = Number(stats.dataSize || 0);
+      mongoUsedBytes = Number(stats.storageSize || 0) + Number(stats.indexSize || 0);
+    }
+
+    const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+    const [trashedArticles, oldArticles90d, securityLogsCount] = await Promise.all([
+      Article.countDocuments({ deletedAt: { $ne: null } }),
+      Article.countDocuments({
+        deletedAt: null,
+        isFeatured: { $ne: true },
+        isBreaking: { $ne: true },
+        publishedAt: { $lt: ninetyDaysAgo }
+      }),
+      SecurityLog.countDocuments()
+    ]);
+
+    // Optional Cloudinary usage check (safe 3s timeout, never fails main endpoint)
+    let cloudinary: { configured: boolean; usedBytes?: number; limitBytes?: number; resources?: number } = {
+      configured: Boolean(process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET)
+    };
+
+    if (cloudinary.configured) {
+      try {
+        const cloudName = process.env.CLOUDINARY_CLOUD_NAME!.trim();
+        const auth = Buffer.from(
+          `${process.env.CLOUDINARY_API_KEY!.trim()}:${process.env.CLOUDINARY_API_SECRET!.trim()}`
+        ).toString('base64');
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 3000);
+        const cRes = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/usage`, {
+          headers: { Authorization: `Basic ${auth}` },
+          signal: controller.signal
+        });
+        clearTimeout(timer);
+        if (cRes.ok) {
+          const cData: any = await cRes.json();
+          cloudinary = {
+            configured: true,
+            usedBytes: Number(cData?.storage?.usage || 0),
+            limitBytes: Number(cData?.storage?.limit || 25 * 1024 * 1024 * 1024),
+            resources: Number(cData?.resources || 0)
+          };
+        }
+      } catch {
+        // Ignore transient Cloudinary usage API timeout
+      }
+    }
+
+    res.json({
+      success: true,
+      data: {
+        mongo: {
+          usedBytes: mongoUsedBytes,
+          dataBytes: mongoDataBytes,
+          limitBytes: mongoLimitBytes,
+          percent: Math.min(100, Number(((mongoUsedBytes / mongoLimitBytes) * 100).toFixed(2)))
+        },
+        cloudinary,
+        cleanupCounts: {
+          trashedArticles,
+          oldArticles90d,
+          securityLogsCount
+        }
+      }
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: 'स्टोरेज स्थिति लोड करने में त्रुटि', error: err.message });
+  }
+});
+
+// 12. GET /api/admin/backup-export - Download Full Database JSON Snapshot before cleanup
+router.get('/admin/backup-export', requireAdminAuth, async (_req: Request, res: Response) => {
+  try {
+    const snapshot = await generateFullDatabaseSnapshot();
+    const dateStr = new Date().toISOString().split('T')[0];
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Content-Disposition', `attachment; filename="anp-backup-${dateStr}.json"`);
+    res.send(JSON.stringify(snapshot, null, 2));
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: 'बैकअप डाउनलोड करने में त्रुटि', error: err.message });
+  }
+});
+
+// 13. POST /api/admin/cleanup-old - Safely purge trash, old articles, or old logs
+router.post('/admin/cleanup-old', requireAdminAuth, async (req: Request, res: Response) => {
+  try {
+    const { action, daysOld = 90 } = req.body || {};
+
+    if (action === 'purge_trash') {
+      const result = await Article.deleteMany({ deletedAt: { $ne: null } });
+      return res.json({
+        success: true,
+        deletedCount: result.deletedCount || 0,
+        message: `🗑️ ट्रैश से ${result.deletedCount || 0} पुरानी खबरें स्थायी रूप से हटाई गईं।`
+      });
+    }
+
+    if (action === 'purge_old_articles') {
+      const safeDays = Math.max(30, Math.min(365, Number(daysOld) || 90));
+      const cutoff = new Date(Date.now() - safeDays * 24 * 60 * 60 * 1000);
+      // Create an automatic safety snapshot before purging old articles
+      await createInternalSnapshot('AUTO', 'MANUAL_ON_DEMAND');
+      const result = await Article.deleteMany({
+        deletedAt: null,
+        isFeatured: { $ne: true },
+        isBreaking: { $ne: true },
+        publishedAt: { $lt: cutoff }
+      });
+      return res.json({
+        success: true,
+        deletedCount: result.deletedCount || 0,
+        message: `🧹 ऑटो-बैकअप के बाद ${safeDays}+ दिन पुरानी ${result.deletedCount || 0} खबरें हटाई गईं।`
+      });
+    }
+
+    if (action === 'purge_old_logs') {
+      const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+      const result = await SecurityLog.deleteMany({ timestamp: { $lt: cutoff } });
+      return res.json({
+        success: true,
+        deletedCount: result.deletedCount || 0,
+        message: `🛡️ 30+ दिन पुराने ${result.deletedCount || 0} सुरक्षा लॉग साफ़ किए गए।`
+      });
+    }
+
+    return res.status(400).json({ success: false, message: 'अमान्य क्लीनअप विकल्प' });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: 'क्लीनअप विफल रहा', error: err.message });
   }
 });
 

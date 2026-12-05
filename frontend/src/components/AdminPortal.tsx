@@ -52,6 +52,7 @@ import api, { setAuthToken, clearAllAuthTokens, persistAuthToken } from '../api/
 import { SOCIAL_LINKS, DEFAULT_SPONSOR_ADS } from '../data/mockData';
 import { notifyToast, notifyConfirm } from '../utils/appNotify';
 import { uploadImageToCloudinary, SAFE_IMAGE_ACCEPT } from '../utils/cloudinaryUpload';
+import { AdminStorageBar } from './AdminStorageBar';
 import { WhatsAppBulletinModal } from './WhatsAppBulletinModal';
 import { NewsCardGeneratorModal } from './NewsCardGeneratorModal';
 import { PaginationBar } from './common/PaginationBar';
@@ -1623,7 +1624,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         </div>
       </div>
 
-
+      {/* 2a. LIVE STORAGE QUOTA, BACKUP & CLEANUP BAR */}
+      <AdminStorageBar isDark={isDark} onCleanupComplete={() => fetchTrashArticles()} />
 
       {/* 2b. QUICK ACTIONS BAR FOR BUSY EDITORS (DESKTOP) */}
       <div className="max-w-7xl mx-auto px-4 pt-3 pb-1 w-full hidden md:block">
