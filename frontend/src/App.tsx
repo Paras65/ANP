@@ -414,15 +414,15 @@ export const App: React.FC = () => {
 
       // Fetch active local advertiser campaigns
       api.get('/ads').then(res => {
-        if (res.data?.success && Array.isArray(res.data.data) && res.data.data.length > 0) {
+        if (res.data?.success && Array.isArray(res.data.data)) {
           setAds(res.data.data);
-          localStorage.setItem('anp_cached_ads', JSON.stringify(res.data.data));
-        } else if (!res.data?.data || res.data.data.length === 0) {
-          setAds(DEFAULT_SPONSOR_ADS);
+          if (res.data.data.length > 0) {
+            localStorage.setItem('anp_cached_ads', JSON.stringify(res.data.data));
+          } else {
+            localStorage.removeItem('anp_cached_ads');
+          }
         }
-      }).catch(() => {
-        setAds(prev => (prev && prev.length > 0 ? prev : DEFAULT_SPONSOR_ADS));
-      });
+      }).catch(() => {});
     }, 400);
 
     return () => clearTimeout(timer);
