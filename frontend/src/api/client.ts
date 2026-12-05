@@ -10,7 +10,10 @@ export function setAuthToken(token: string | null) {
 
 export function getAuthToken(): string | null {
   if (inMemoryToken) return inMemoryToken;
-  const stored = sessionStorage.getItem('anp_admin_token') || localStorage.getItem('anp_admin_token');
+  const stored =
+    sessionStorage.getItem('anp_admin_token') ||
+    localStorage.getItem('anp_admin_token') ||
+    getSuperAdminToken();
   if (stored) {
     inMemoryToken = stored;
     return stored;
@@ -52,7 +55,7 @@ api.interceptors.request.use((config) => {
       config.headers.Authorization = `Bearer ${sToken}`;
     }
   } else {
-    const aToken = inMemoryToken || sessionStorage.getItem('anp_admin_token') || localStorage.getItem('anp_admin_token');
+    const aToken = getAuthToken();
     if (aToken) {
       config.headers.Authorization = `Bearer ${aToken}`;
     }

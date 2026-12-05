@@ -31,6 +31,7 @@ import { notifyToast, notifyConfirm } from '../utils/appNotify';
 
 interface SuperAdminPortalProps {
   onBackToPublic: () => void;
+  onOpenAdminPortal?: () => void;
   isDark?: boolean;
 }
 
@@ -71,6 +72,7 @@ interface BackupSnapshotItem {
 
 export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
   onBackToPublic,
+  onOpenAdminPortal,
   isDark = true
 }) => {
   // Authentication State
@@ -609,6 +611,16 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
+            {onOpenAdminPortal && (
+              <button
+                onClick={onOpenAdminPortal}
+                className="px-3 py-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+                title="संपादकीय एडमिन पोर्टल खोलें"
+              >
+                <span>📰 एडमिन पोर्टल</span>
+              </button>
+            )}
+
             <button
               onClick={onBackToPublic}
               className="px-3 py-1.5 rounded-xl border border-slate-700 bg-slate-800/60 hover:bg-slate-700 text-xs font-bold flex items-center gap-1.5 transition text-slate-300"

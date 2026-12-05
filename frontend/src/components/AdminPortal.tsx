@@ -191,7 +191,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const [adSuccessMsg, setAdSuccessMsg] = useState<string | null>(null);
   // Security & Authentication State (Strict Token-Based State)
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-    const token = sessionStorage.getItem('anp_admin_token') || localStorage.getItem('anp_admin_token');
+    const token =
+      sessionStorage.getItem('anp_admin_token') ||
+      localStorage.getItem('anp_admin_token') ||
+      sessionStorage.getItem('anp_super_admin_token') ||
+      localStorage.getItem('anp_super_admin_token');
     return Boolean(token);
   });
   const [adminPassword, setAdminPassword] = useState('');
@@ -586,9 +590,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  // Restore session token if available
+  // Restore session token if available (accepts both Admin and Super Admin tokens)
   useEffect(() => {
-    const token = sessionStorage.getItem('anp_admin_token') || localStorage.getItem('anp_admin_token');
+    const token =
+      sessionStorage.getItem('anp_admin_token') ||
+      localStorage.getItem('anp_admin_token') ||
+      sessionStorage.getItem('anp_super_admin_token') ||
+      localStorage.getItem('anp_super_admin_token');
     if (token) {
       setAuthToken(token);
       setIsAuthenticated(true);

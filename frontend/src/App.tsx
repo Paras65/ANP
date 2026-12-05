@@ -1380,6 +1380,7 @@ export const App: React.FC = () => {
       <React.Suspense fallback={adminFallback}>
         <SuperAdminPortal 
           onBackToPublic={handleBackToPublic}
+          onOpenAdminPortal={handleOpenAdmin}
           isDark={isDark}
         />
       </React.Suspense>
