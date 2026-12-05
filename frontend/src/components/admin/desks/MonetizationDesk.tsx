@@ -1,23 +1,27 @@
-import React from 'react';
-import { 
-  BadgeDollarSign, 
-  Plus, 
-  RefreshCw, 
-  CheckCircle2, 
-  Tag, 
-  Eye, 
-  MousePointerClick, 
-  BarChart3, 
-  Edit3, 
-  PlusCircle, 
-  Save, 
-  Building2, 
-  EyeOff, 
-  Trash2, 
-  ExternalLink, 
-  Sparkles, 
-  MapPin 
+import React, { useRef, useState } from 'react';
+import {
+  BadgeDollarSign,
+  Plus,
+  RefreshCw,
+  CheckCircle2,
+  Tag,
+  Eye,
+  MousePointerClick,
+  BarChart3,
+  Edit3,
+  PlusCircle,
+  Save,
+  Building2,
+  EyeOff,
+  Trash2,
+  ExternalLink,
+  Sparkles,
+  MapPin,
+  Upload,
+  Loader2
 } from 'lucide-react';
+import { uploadImageToCloudinary, SAFE_IMAGE_ACCEPT } from '../../../utils/cloudinaryUpload';
+import { notifyToast } from '../../../utils/appNotify';
 import { WhatsAppIcon } from '../../SocialIcons';
 import type { Advertisement, DistrictItem, AdPlacement } from '../../../types';
 
@@ -94,6 +98,24 @@ export const MonetizationDesk: React.FC<MonetizationDeskProps> = ({
   handleSendClientReport,
   handleSaveMonetization
 }) => {
+  const adBannerFileRef = useRef<HTMLInputElement>(null);
+  const [isUploadingBanner, setIsUploadingBanner] = useState(false);
+
+  const handleBannerUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploadingBanner(true);
+    try {
+      const url = await uploadImageToCloudinary(file);
+      setAdForm({ ...adForm, imageUrl: url });
+      notifyToast('✅ विज्ञापन बैनर Cloudinary पर अपलोड हो गया!', 'success');
+    } catch (err: any) {
+      notifyToast(err?.response?.data?.message || err?.message || 'बैनर अपलोड विफल', 'error');
+    } finally {
+      setIsUploadingBanner(false);
+      e.target.value = '';
+    }
+  };
   return (
     <div className="space-y-8 animate-in fade-in duration-300">
       {/* Header / Intro Card */}
@@ -350,9 +372,36 @@ export const MonetizationDesk: React.FC<MonetizationDeskProps> = ({
 
             {/* Banner Image URL */}
             <div>
-              <label className={`block text-xs font-bold mb-1.5 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-                बैनर इमेज URL *
-              </label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className={`block text-xs font-bold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                  बैनर इमेज URL *
+                </label>
+                <button
+                  type="button"
+                  disabled={isUploadingBanner}
+                  onClick={() => adBannerFileRef.current?.click()}
+                  className="text-[11px] bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-bold px-2.5 py-1 rounded-lg flex items-center gap-1 shadow-sm transition cursor-pointer"
+                >
+                  {isUploadingBanner ? (
+                    <>
+                      <Loader2 size={11} className="animate-spin" />
+                      <span>अपलोड हो रहा है...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Upload size={11} />
+                      <span>बैनर अपलोड करें</span>
+                    </>
+                  )}
+                </button>
+                <input
+                  type="file"
+                  ref={adBannerFileRef}
+                  accept={SAFE_IMAGE_ACCEPT}
+                  onChange={handleBannerUpload}
+                  className="hidden"
+                />
+              </div>
               <input
                 type="url"
                 required

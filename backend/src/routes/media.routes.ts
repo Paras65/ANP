@@ -669,11 +669,10 @@ router.post('/media/cloudinary-signature', requireAdminAuth, contentCreationLimi
     const timestamp = Math.floor(Date.now() / 1000);
     const folder = 'ambition-news';
 
-    // Cloudinary requires alphabetical sorting of signed parameters before appending apiSecret
+    // Pure signed upload params (avoids unsigned-preset conflicts while keeping folder organization)
     const paramsToSign: Record<string, string | number> = {
       folder,
-      timestamp,
-      ...(uploadPreset ? { upload_preset: uploadPreset } : {})
+      timestamp
     };
 
     const paramString = Object.keys(paramsToSign)
@@ -693,8 +692,7 @@ router.post('/media/cloudinary-signature', requireAdminAuth, contentCreationLimi
         apiKey,
         timestamp,
         folder,
-        signature,
-        ...(uploadPreset ? { uploadPreset } : {})
+        signature
       }
     });
   } catch (err: any) {

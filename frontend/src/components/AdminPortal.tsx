@@ -51,7 +51,7 @@ import { WhatsAppIcon } from './SocialIcons';
 import api, { setAuthToken, clearAllAuthTokens, persistAuthToken } from '../api/client';
 import { SOCIAL_LINKS, DEFAULT_SPONSOR_ADS } from '../data/mockData';
 import { notifyToast, notifyConfirm } from '../utils/appNotify';
-import { uploadImageToCloudinary } from '../utils/cloudinaryUpload';
+import { uploadImageToCloudinary, SAFE_IMAGE_ACCEPT } from '../utils/cloudinaryUpload';
 import { WhatsAppBulletinModal } from './WhatsAppBulletinModal';
 import { NewsCardGeneratorModal } from './NewsCardGeneratorModal';
 import { PaginationBar } from './common/PaginationBar';
@@ -2247,7 +2247,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     <input 
                       type="file"
                       ref={fileInputRef}
-                      accept="image/*"
+                      accept={SAFE_IMAGE_ACCEPT}
                       onChange={handleImageFileSelect}
                       className="hidden"
                     />
@@ -2356,7 +2356,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   )}
                   <button
                     type="submit"
-                    disabled={isSubmitting}
+                    disabled={isSubmitting || isUploadingImage}
                     className={`flex-1 font-bold text-sm py-3 rounded-2xl flex items-center justify-center gap-2 shadow-lg transition active:scale-98 disabled:opacity-50 text-white ${
                       editingArticleId 
                         ? 'bg-amber-600 hover:bg-amber-500 shadow-amber-600/30' 
@@ -2366,12 +2366,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     {editingArticleId ? (
                       <>
                         <Save size={16} />
-                        <span>{isSubmitting ? 'अपडेट हो रहा है...' : '💾 संशोधन सुरक्षित करें (Update Live)'}</span>
+                        <span>{isUploadingImage ? 'फ़ोटो अपलोड हो रही है...' : isSubmitting ? 'अपडेट हो रहा है...' : '💾 संशोधन सुरक्षित करें (Update Live)'}</span>
                       </>
                     ) : (
                       <>
                         <Send size={16} />
-                        <span>{isSubmitting ? 'प्रकाशित कर रहे हैं...' : 'सीधे लाइव पोर्टल पर प्रकाशित करें'}</span>
+                        <span>{isUploadingImage ? 'फ़ोटो अपलोड हो रही है...' : isSubmitting ? 'प्रकाशित कर रहे हैं...' : 'सीधे लाइव पोर्टल पर प्रकाशित करें'}</span>
                       </>
                     )}
                   </button>
