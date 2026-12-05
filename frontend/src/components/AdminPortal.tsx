@@ -49,6 +49,7 @@ import { parseYouTubeUrl, extractYouTubeChannelId, syncYouTubeChannelVideos, par
 import { WhatsAppIcon } from './SocialIcons';
 import api, { setAuthToken } from '../api/client';
 import { SOCIAL_LINKS, DEFAULT_SPONSOR_ADS } from '../data/mockData';
+import { notifyToast, notifyConfirm } from '../utils/appNotify';
 import { WhatsAppBulletinModal } from './WhatsAppBulletinModal';
 import { NewsCardGeneratorModal } from './NewsCardGeneratorModal';
 import { PaginationBar } from './common/PaginationBar';
@@ -242,7 +243,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       }
       setTrashArticles(prev => prev.filter(a => a._id !== id));
     } catch {
-      alert('खबर रीस्टोर नहीं हो सकी');
+      notifyToast('खबर रीस्टोर नहीं हो सकी', 'error');
     }
   };
 
@@ -353,7 +354,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         setAdminPending2FASetup(res.data.data);
       }
     } catch (err: any) {
-      alert(err.response?.data?.message || '2FA सेटअप प्रारंभ करने में विफल');
+      notifyToast(err.response?.data?.message || '2FA सेटअप प्रारंभ करने में विफल', 'error');
     }
   };
 
@@ -368,12 +369,17 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         fetchAdmin2FAStatus();
       }
     } catch (err: any) {
-      alert(err.response?.data?.message || 'अमान्य कोड। कृपया Authenticator ऐप से ताज़ा 6-अंकों का कोड दर्ज करें।');
+      notifyToast(err.response?.data?.message || 'अमान्य कोड। कृपया Authenticator ऐप से ताज़ा 6-अंकों का कोड दर्ज करें।', 'error');
     }
   };
 
   const handleDisableAdmin2FA = async () => {
-    if (!confirm('क्या आप सच में एडमिन 2-फैक्टर सुरक्षा निष्क्रिय करना चाहते हैं?')) return;
+    const ok = await notifyConfirm({
+      title: '2FA सुरक्षा निष्क्रिय करें',
+      message: 'क्या आप सच में एडमिन 2-फैक्टर सुरक्षा निष्क्रिय करना चाहते हैं?',
+      confirmText: 'हाँ, निष्क्रिय करें'
+    });
+    if (!ok) return;
     try {
       const res = await api.post('/admin/2fa/disable');
       if (res.data?.success) {
@@ -382,7 +388,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         fetchAdmin2FAStatus();
       }
     } catch (err: any) {
-      alert(err.response?.data?.message || '2FA अक्षम करने में विफल');
+      notifyToast(err.response?.data?.message || '2FA अक्षम करने में विफल', 'error');
     }
   };
 
@@ -727,7 +733,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const handleSaveAd = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!adForm.title.trim() || !adForm.clientName.trim() || !adForm.imageUrl.trim() || !adForm.linkUrl.trim()) {
-      alert('कृपया शीर्षक, क्लाइंट का नाम, बैनर इमेज URL और रीडायरेक्ट लिंक भरें।');
+      notifyToast('कृपया शीर्षक, क्लाइंट का नाम, बैनर इमेज URL और रीडायरेक्ट लिंक भरें।', 'warning');
       return;
     }
 
@@ -749,7 +755,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       }
       setTimeout(() => setAdSuccessMsg(null), 4000);
     } catch (err: any) {
-      alert(err.response?.data?.error || 'विज्ञापन सहेजने में त्रुटि आई');
+      notifyToast(err.response?.data?.error || 'विज्ञापन सहेजने में त्रुटि आई', 'error');
     }
   };
 
@@ -758,17 +764,22 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       await api.put(`/ads/${ad._id}`, { isActive: !ad.isActive });
       fetchAds();
     } catch (err: any) {
-      alert(err.response?.data?.error || 'स्थिति बदलने में त्रुटि आई');
+      notifyToast(err.response?.data?.error || 'स्थिति बदलने में त्रुटि आई', 'error');
     }
   };
 
   const handleDeleteAd = async (id: string, title: string) => {
-    if (!window.confirm(`क्या आप सचमुच "${title}" विज्ञापन हटाना चाहते हैं?`)) return;
+    const ok = await notifyConfirm({
+      title: 'विज्ञापन हटाएं',
+      message: `क्या आप सचमुच "${title}" विज्ञापन हटाना चाहते हैं?`,
+      confirmText: 'हाँ, हटाएं'
+    });
+    if (!ok) return;
     try {
       await api.delete(`/ads/${id}`);
       fetchAds();
     } catch (err: any) {
-      alert(err.response?.data?.error || 'विज्ञापन हटाने में त्रुटि आई');
+      notifyToast(err.response?.data?.error || 'विज्ञापन हटाने में त्रुटि आई', 'error');
     }
   };
 
@@ -816,7 +827,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         setTimeout(() => setAdSuccessMsg(null), 4000);
       }
     } catch (err: any) {
-      alert(err.response?.data?.error || 'सेटिंग्स सहेजने में विफल');
+      notifyToast(err.response?.data?.error || 'सेटिंग्स सहेजने में विफल', 'error');
     } finally {
       setIsSavingMonetization(false);
     }
@@ -1107,19 +1118,24 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) {
-      alert('कृपया 5 MB से छोटी फोटो चुनें');
+      notifyToast('कृपया 5 MB से छोटी फोटो चुनें', 'warning');
       return;
     }
     // Inform editor about web URL standard to protect 512MB MongoDB Atlas storage
-    alert('📌 डेटाबेस स्टोरेज सुरक्षा नोट:\nMongoDB Atlas में 512MB स्टोरेज सीमा बनाए रखने के लिए बेस64 छवियां डेटाबेस में ब्लॉक हैं।\n\nकृपया नीचे दिए गए विषय-वार त्वरित प्रीसेट्स में से एक चुनें या किसी ऑनलाइन तस्वीर का वैध वेब लिंक (URL) दर्ज करें।');
+    notifyToast('📌 डेटाबेस स्टोरेज सुरक्षा नोट:\nMongoDB Atlas में 512MB स्टोरेज सीमा बनाए रखने के लिए बेस64 छवियां डेटाबेस में ब्लॉक हैं।\nकृपया विषय-वार त्वरित प्रीसेट्स चुनें या वैध वेब URL दर्ज करें।', 'info');
   };
 
   // Delete Confirmation Handler
-  const handleDeleteArticleConfirmed = (id: string, artTitle?: string) => {
+  const handleDeleteArticleConfirmed = async (id: string, artTitle?: string) => {
     const msg = artTitle 
       ? `क्या आप सच में इस खबर को हटाना चाहते हैं?\n"${artTitle}"` 
       : 'क्या आप सच में इस खबर को पोर्टल से हटाना चाहते हैं?';
-    if (window.confirm(msg)) {
+    const ok = await notifyConfirm({
+      title: 'खबर हटाएं',
+      message: msg,
+      confirmText: 'हाँ, हटाएं'
+    });
+    if (ok) {
       onDeleteArticle(id);
     }
   };

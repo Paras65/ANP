@@ -21,6 +21,7 @@ import { getSmartCoverImage } from '../utils/categoryTheme';
 import { getOptimizedImageUrl } from '../utils/imageUtils';
 import { estimateReadingTime } from '../utils/dateUtils';
 import { AdBanner } from './AdBanner';
+import { notifyToast } from '../utils/appNotify';
 
 interface ArticleModalProps {
   article: Article;
@@ -131,7 +132,7 @@ export const ArticleModal: React.FC<ArticleModalProps> = ({
   // Real Hindi AI Audio Reader (Web Speech API)
   const toggleAudio = () => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      alert('आपके ब्राउज़र में AI ऑडियो वाचक (Text-to-Speech) समर्थित नहीं है।');
+      notifyToast('आपके ब्राउज़र में AI ऑडियो वाचक (Text-to-Speech) समर्थित नहीं है।', 'warning');
       return;
     }
 

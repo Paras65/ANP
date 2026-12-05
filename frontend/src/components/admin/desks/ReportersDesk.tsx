@@ -1,4 +1,5 @@
 import React from 'react';
+import { notifyConfirm } from '../../../utils/appNotify';
 import { Users, Plus, CheckCircle2, FileText, MapPin, Search, Phone, Printer, Edit3, Trash2, Send, Check } from 'lucide-react';
 import { PaginationBar } from '../../common/PaginationBar';
 import type { Reporter, Article, DistrictItem } from '../../../types';
@@ -326,9 +327,14 @@ export const ReportersDesk: React.FC<ReportersDeskProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => {
-                      if (window.confirm(`क्या आप सच में संवाददाता "${rep.nameHindi || rep.name}" को हटाना चाहते हैं?`)) {
-                        if (onDeleteReporter) onDeleteReporter(rep._id);
+                    onClick={async () => {
+                      const ok = await notifyConfirm({
+                        title: 'संवाददाता हटाएं',
+                        message: `क्या आप सच में संवाददाता "${rep.nameHindi || rep.name}" को हटाना चाहते हैं?`,
+                        confirmText: 'हाँ, हटाएं'
+                      });
+                      if (ok && onDeleteReporter) {
+                        onDeleteReporter(rep._id);
                       }
                     }}
                     className={`p-1.5 rounded-lg transition cursor-pointer ${

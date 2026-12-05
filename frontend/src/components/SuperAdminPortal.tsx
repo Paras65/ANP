@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import api, { setSuperAdminToken } from '../api/client';
 import { SecurityMonitorView } from './SecurityMonitorView';
+import { notifyToast, notifyConfirm } from '../utils/appNotify';
 
 interface SuperAdminPortalProps {
   onBackToPublic: () => void;
@@ -324,7 +325,12 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
     reader.onload = async (event) => {
       try {
         const json = JSON.parse(event.target?.result as string);
-        if (!confirm('⚠️ चेतावनी: क्या आप सच में इस बैकअप स्नैपशॉट से डेटाबेस रिस्टोर करना चाहते हैं? यह सभी खबरों और मंडी भावों को बैकअप डेटा से सिंक कर देगा।')) {
+        const ok = await notifyConfirm({
+          title: 'डेटाबेस रिस्टोर चेतावनी',
+          message: 'क्या आप सच में इस बैकअप स्नैपशॉट से डेटाबेस रिस्टोर करना चाहते हैं? यह सभी खबरों और मंडी भावों को बैकअप डेटा से सिंक कर देगा।',
+          confirmText: 'हाँ, रिस्टोर करें'
+        });
+        if (!ok) {
           return;
         }
         setIsRestoring(true);
@@ -349,7 +355,12 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
   };
 
   const handleRestoreFromSnapshotId = async (id: string, name: string) => {
-    if (!confirm(`क्या आप स्नैपशॉट '${name}' से डेटाबेस रिस्टोर करना चाहते हैं?`)) return;
+    const ok = await notifyConfirm({
+      title: 'स्नैपशॉट रिस्टोर करें',
+      message: `क्या आप स्नैपशॉट '${name}' से डेटाबेस रिस्टोर करना चाहते हैं?`,
+      confirmText: 'हाँ, रिस्टोर करें'
+    });
+    if (!ok) return;
     setIsRestoring(true);
     setBackupActionMsg(null);
     try {
@@ -374,7 +385,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
         setPendingSetup(res.data.data);
       }
     } catch {
-      alert('2FA सेटअप प्रारंभ करने में विफल');
+      notifyToast('2FA सेटअप प्रारंभ करने में विफल', 'error');
     }
   };
 
@@ -389,12 +400,17 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
         fetch2FAStatus();
       }
     } catch (err: any) {
-      alert(err.response?.data?.message || 'अमान्य कोड। कृपया ऐप से ताज़ा 6-अंकों का कोड दर्ज करें।');
+      notifyToast(err.response?.data?.message || 'अमान्य कोड। कृपया ऐप से ताज़ा 6-अंकों का कोड दर्ज करें।', 'error');
     }
   };
 
   const handleDisable2FA = async () => {
-    if (!confirm('क्या आप सच में 2-फैक्टर सुरक्षा निष्क्रिय करना चाहते हैं?')) return;
+    const ok = await notifyConfirm({
+      title: '2FA सुरक्षा निष्क्रिय करें',
+      message: 'क्या आप सच में 2-फैक्टर सुरक्षा निष्क्रिय करना चाहते हैं?',
+      confirmText: 'हाँ, निष्क्रिय करें'
+    });
+    if (!ok) return;
     try {
       const res = await api.post('/super-admin/2fa/disable');
       if (res.data?.success) {
@@ -403,7 +419,7 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
         fetch2FAStatus();
       }
     } catch {
-      alert('2FA अक्षम करने में विफल');
+      notifyToast('2FA अक्षम करने में विफल', 'error');
     }
   };
 

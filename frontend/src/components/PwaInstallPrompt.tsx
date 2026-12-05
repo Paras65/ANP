@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { notifyToast } from '../utils/appNotify';
 import { Download, X, Sparkles, Share } from 'lucide-react';
 import { WhatsAppIcon } from './SocialIcons';
 
@@ -86,7 +87,7 @@ export const PwaInstallPrompt: React.FC<PwaInstallPromptProps> = ({ onShareWhats
       setDeferredPrompt(null);
     } else {
       // Fallback instructions if browser native prompt not available
-      alert('📲 ऐप इंस्टॉल करने के लिए अपने ब्राउज़र मेनू (⋮) में जाकर "Add to Home Screen" या "ऐप इंस्टॉल करें" चुनें।');
+      notifyToast('📲 ऐप इंस्टॉल करने के लिए अपने ब्राउज़र मेनू (⋮) में जाकर "Add to Home Screen" या "ऐप इंस्टॉल करें" चुनें।', 'info');
       setIsVisible(false);
     }
   };

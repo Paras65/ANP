@@ -15,6 +15,7 @@ import {
   Lock
 } from 'lucide-react';
 import api from '../api/client';
+import { notifyConfirm } from '../utils/appNotify';
 
 export interface SecurityIncident {
   _id: string;
@@ -93,7 +94,12 @@ export const SecurityMonitorView: React.FC<SecurityMonitorViewProps> = ({ isDark
   }, []);
 
   const handleFlushLogs = async () => {
-    if (!window.confirm('क्या आप सचमुच सभी सुरक्षा लॉग साफ़ करना चाहते हैं?')) return;
+    const ok = await notifyConfirm({
+      title: 'सुरक्षा लॉग साफ़ करें',
+      message: 'क्या आप सचमुच सभी सुरक्षा लॉग साफ़ करना चाहते हैं?',
+      confirmText: 'हाँ, साफ़ करें'
+    });
+    if (!ok) return;
     setFlushing(true);
     try {
       const res = await api.delete('/super-admin/security/logs');

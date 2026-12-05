@@ -61,6 +61,7 @@ import {
 import { generateStoriesList, type StoryItem } from './data/storiesData';
 import type { Article, DistrictItem, VideoBulletin, InstagramPost, MandiRate, Reporter, Advertisement, ComplianceTab } from './types';
 import { AdBanner } from './components/AdBanner';
+import { notifyConfirm } from './utils/appNotify';
 import api from './api/client';
 import { syncYouTubeChannelVideos, sortMediaLatestFirst } from './utils/mediaUtils';
 
@@ -567,8 +568,13 @@ export const App: React.FC = () => {
   };
 
   // Clear All Saved Items (Articles + Reels)
-  const handleClearAllSaved = () => {
-    if (window.confirm('क्या आप सभी सेव की गई खबरें और रील्स हटाना चाहते हैं?')) {
+  const handleClearAllSaved = async () => {
+    const ok = await notifyConfirm({
+      title: 'सेव्ड आइटम्स साफ़ करें',
+      message: 'क्या आप सभी सेव की गई खबरें और रील्स हटाना चाहते हैं?',
+      confirmText: 'हाँ, साफ़ करें'
+    });
+    if (ok) {
       setSavedArticles([]);
       setSavedReelIds({});
       try {

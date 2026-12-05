@@ -1,4 +1,5 @@
 import React from 'react';
+import { notifyConfirm } from '../../../utils/appNotify';
 import { Wheat, PlusCircle, Edit3, Save, TrendingUp, TrendingDown, Minus, Trash2 } from 'lucide-react';
 import type { MandiRate } from '../../../types';
 
@@ -393,7 +394,14 @@ export const MandiDesk: React.FC<MandiDeskProps> = ({
 
                       {onDeleteMandiRate && (
                         <button
-                          onClick={() => { if (window.confirm(`क्या आप ${item.crop} का मंडी भाव हटाना चाहते हैं?`)) onDeleteMandiRate(item.id); }}
+                          onClick={async () => {
+                            const ok = await notifyConfirm({
+                              title: 'मंडी भाव हटाएं',
+                              message: `क्या आप ${item.crop} का मंडी भाव हटाना चाहते हैं?`,
+                              confirmText: 'हाँ, हटाएं'
+                            });
+                            if (ok) onDeleteMandiRate(item.id);
+                          }}
                           className="text-slate-400 hover:text-red-500 p-1 rounded transition cursor-pointer"
                           title="हटाएं"
                         >
