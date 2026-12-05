@@ -540,7 +540,7 @@ router.delete('/reels/:id', requireAdminAuth, contentCreationLimiter, async (req
 });
 
 // POST /api/reels/:id/like - Real-time Like/Unlike Reel in MongoDB Atlas
-router.post('/reels/:id/like', async (req: Request, res: Response) => {
+router.post('/reels/:id/like', contentCreationLimiter, async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const { action } = req.body; // 'like' | 'unlike'
@@ -572,7 +572,7 @@ router.post('/reels/:id/like', async (req: Request, res: Response) => {
 });
 
 // POST /api/reels/:id/comments - Add Public Comment to Reel in MongoDB Atlas
-router.post('/reels/:id/comments', async (req: Request, res: Response) => {
+router.post('/reels/:id/comments', contentCreationLimiter, async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const { user, text, avatar } = req.body;

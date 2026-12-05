@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import mongoose from 'mongoose';
 import { MandiRate } from '../models/MandiRate.model.js';
 import { requireAdminAuth } from '../middleware/auth.middleware.js';
 import { contentCreationLimiter } from '../middleware/rateLimiter.middleware.js';
@@ -64,6 +65,9 @@ router.post('/mandi', requireAdminAuth, contentCreationLimiter, async (req: Requ
 router.put('/mandi/:id', requireAdminAuth, contentCreationLimiter, async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: 'अमान्य मंडी भाव आईडी' });
+    }
     const { crop, mandi, state, rate, unit, change, diff } = req.body;
     const updated = await MandiRate.findByIdAndUpdate(
       id,
@@ -103,6 +107,9 @@ router.put('/mandi/:id', requireAdminAuth, contentCreationLimiter, async (req: R
 router.delete('/mandi/:id', requireAdminAuth, contentCreationLimiter, async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: 'अमान्य मंडी भाव आईडी' });
+    }
     await MandiRate.findByIdAndDelete(id);
     res.json({ success: true, message: 'मंडी भाव हटा दिया गया' });
   } catch (err: any) {

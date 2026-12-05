@@ -212,10 +212,11 @@ router.post('/articles', requireAdminAuth, contentCreationLimiter, async (req: R
     // Resolve District
     let districtDoc = null;
     if (district) {
+      const safeDist = escapeRegex(String(district).replace(/[()]/g, '').trim());
       districtDoc = await District.findOne({
         $or: [
-          { nameHindi: new RegExp(String(district).replace(/[()]/g, ''), 'i') },
-          { name: new RegExp(String(district), 'i') }
+          { nameHindi: new RegExp(safeDist, 'i') },
+          { name: new RegExp(safeDist, 'i') }
         ]
       });
     }

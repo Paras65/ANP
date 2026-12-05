@@ -4,6 +4,17 @@ import { logger } from '../utils/logger.js';
 
 const router = Router();
 
+const escapeCdata = (val: string): string => String(val || '').replace(/\]\]>/g, ']]]]><![CDATA[>');
+const escapeXmlAttr = (val: string): string =>
+  String(val || '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+const getSafeFeedBaseUrl = (): string =>
+  (process.env.FRONTEND_URL || 'https://ambitionnews.init65.co.in').replace(/\/+$/, '');
+
 // 1. GET /api/rss & /api/rss.xml - RSS 2.0 News Syndication Feed (Google News & Media Standards)
 router.get(['/rss', '/rss.xml', '/feed.xml'], async (_req: Request, res: Response) => {
   try {
@@ -19,20 +30,18 @@ router.get(['/rss', '/rss.xml', '/feed.xml'], async (_req: Request, res: Respons
       .populate('categoryId')
       .lean();
 
-    const baseUrl = process.env.FRONTEND_URL 
-      || (_req.headers.origin as string) 
-      || `${_req.protocol}://${_req.get('host')}`;
+    const baseUrl = escapeXmlAttr(getSafeFeedBaseUrl());
     const buildDate = new Date().toUTCString();
 
     let itemsXml = '';
     for (const art of articles) {
-      const artId = (art as any)._id?.toString() || '';
-      const title = (art as any).titleHindi || (art as any).title || 'समाचार';
-      const summary = (art as any).summaryHindi || (art as any).summary || (art as any).excerpt || '';
+      const artId = escapeXmlAttr((art as any)._id?.toString() || '');
+      const title = escapeCdata((art as any).titleHindi || (art as any).title || 'समाचार');
+      const summary = escapeCdata((art as any).summaryHindi || (art as any).summary || (art as any).excerpt || '');
       const pubDate = (art as any).publishedAt ? new Date((art as any).publishedAt).toUTCString() : buildDate;
-      const district = (art as any).districtId?.nameHindi || (art as any).districtId?.name || 'कवर्धा';
-      const category = (art as any).categoryId?.nameHindi || (art as any).categoryId?.name || 'ताज़ा खबर';
-      const imageUrl = (art as any).coverImage || `${baseUrl}/logo-512.png`;
+      const district = escapeCdata((art as any).districtId?.nameHindi || (art as any).districtId?.name || 'कवर्धा');
+      const category = escapeCdata((art as any).categoryId?.nameHindi || (art as any).categoryId?.name || 'ताज़ा खबर');
+      const imageUrl = escapeXmlAttr((art as any).coverImage || `${baseUrl}/logo-512.png`);
       const link = `${baseUrl}/?article=${artId}`;
 
       itemsXml += `
@@ -44,7 +53,7 @@ router.get(['/rss', '/rss.xml', '/feed.xml'], async (_req: Request, res: Respons
       <category><![CDATA[${category}]]></category>
       <category><![CDATA[${district}]]></category>
       <description><![CDATA[${summary}]]></description>
-      ${imageUrl ? `<enclosure url="${imageUrl.replace(/&/g, '&amp;')}" type="image/jpeg" length="0" />` : ''}
+      ${imageUrl ? `<enclosure url="${imageUrl}" type="image/jpeg" length="0" />` : ''}
     </item>`;
     }
 
@@ -91,16 +100,14 @@ router.get(['/sitemap-news.xml', '/sitemap-news'], async (_req: Request, res: Re
       .limit(100)
       .lean();
 
-    const baseUrl = process.env.FRONTEND_URL 
-      || (_req.headers.origin as string) 
-      || 'https://ambitionnews.init65.co.in';
+    const baseUrl = escapeXmlAttr(getSafeFeedBaseUrl());
 
     let urlsXml = '';
     for (const art of recentArticles) {
-      const artId = (art as any)._id?.toString() || '';
-      const title = (art as any).titleHindi || (art as any).title || 'समाचार';
+      const artId = escapeXmlAttr((art as any)._id?.toString() || '');
+      const title = escapeCdata((art as any).titleHindi || (art as any).title || 'समाचार');
       const pubDate = (art as any).publishedAt ? new Date((art as any).publishedAt).toISOString() : new Date().toISOString();
-      const imageUrl = (art as any).coverImage;
+      const imageUrl = (art as any).coverImage ? escapeXmlAttr((art as any).coverImage) : '';
 
       urlsXml += `
   <url>
@@ -113,7 +120,7 @@ router.get(['/sitemap-news.xml', '/sitemap-news'], async (_req: Request, res: Re
       <news:publication_date>${pubDate}</news:publication_date>
       <news:title><![CDATA[${title}]]></news:title>
     </news:news>
-    ${imageUrl ? `<image:image><image:loc>${imageUrl.replace(/&/g, '&amp;')}</image:loc></image:image>` : ''}
+    ${imageUrl ? `<image:image><image:loc>${imageUrl}</image:loc></image:image>` : ''}
   </url>`;
     }
 
