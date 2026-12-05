@@ -47,7 +47,7 @@ export const Header: React.FC<HeaderProps> = ({
   setSelectedState,
   selectedCategory,
   setSelectedCategory,
-  onOpenAdminPortal: _onOpenAdminPortal,
+  onOpenAdminPortal,
   onShareAppWhatsApp,
   backendSynced,
   isMobileDeviceView,
@@ -61,7 +61,33 @@ export const Header: React.FC<HeaderProps> = ({
   savedCount,
   youtubeSubs
 }) => {
+  const logoTapCountRef = useRef(0);
+  const logoTapTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (logoTapTimerRef.current) {
+        window.clearTimeout(logoTapTimerRef.current);
+      }
+    };
+  }, []);
+
   const handleLogoClick = () => {
+    logoTapCountRef.current += 1;
+    if (logoTapTimerRef.current) {
+      window.clearTimeout(logoTapTimerRef.current);
+    }
+
+    if (logoTapCountRef.current >= 3) {
+      logoTapCountRef.current = 0;
+      onOpenAdminPortal?.();
+      return;
+    }
+
+    logoTapTimerRef.current = window.setTimeout(() => {
+      logoTapCountRef.current = 0;
+    }, 550);
+
     if (setActiveTab) setActiveTab('home');
     setSelectedCategory('सभी खबरें');
     window.scrollTo({ top: 0, behavior: 'smooth' });
