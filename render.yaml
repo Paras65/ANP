@@ -19,7 +19,7 @@ services:
       - key: ALLOWED_ORIGINS
         value: https://ambitionnews.init65.co.in
       - key: ALLOWED_DOMAIN_PATTERNS
-        value: .init65.co.in,.vercel.app,.pages.dev
+        value: .init65.co.in
       - key: MONGODB_URI
         sync: false
       - key: JWT_SECRET

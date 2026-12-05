@@ -61,6 +61,12 @@ app.use(helmet({
   noSniff: true, // X-Content-Type-Options: nosniff
   referrerPolicy: {
     policy: 'strict-origin-when-cross-origin'
+  },
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'none'"],
+      frameAncestors: ["'none'"]
+    }
   }
 }));
 
@@ -94,7 +100,7 @@ app.use(cors({
     if (origins.includes(origin)) return callback(null, true);
 
     // 2. Allow dynamic domain suffix patterns configured in process.env.ALLOWED_DOMAIN_PATTERNS
-    const patternEnv = process.env.ALLOWED_DOMAIN_PATTERNS || '.init65.co.in,.vercel.app,.pages.dev';
+    const patternEnv = process.env.ALLOWED_DOMAIN_PATTERNS ?? '.init65.co.in';
     const patterns = patternEnv.split(',').map(p => p.trim()).filter(Boolean);
     const matchesPattern = patterns.some(pattern => {
       try {
