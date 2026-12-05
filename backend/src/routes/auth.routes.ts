@@ -2,8 +2,8 @@ import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
-import { requireAdminAuth } from '../middleware/auth.middleware.js';
-import { authLimiter } from '../middleware/rateLimiter.middleware.js';
+import { requireAdminAuth, type AdminAuthRequest } from '../middleware/auth.middleware.js';
+import { authLimiter, contentCreationLimiter } from '../middleware/rateLimiter.middleware.js';
 import { TwoFactorService } from '../services/twoFactor.service.js';
 import { getJwtSecret, getPinDigest, getClientIp } from '../utils/jwtSecret.js';
 import { Article } from '../models/Article.model.js';
@@ -344,26 +344,114 @@ router.get('/admin/storage-status', requireAdminAuth, async (_req: Request, res:
   }
 });
 
-// 12. GET /api/admin/backup-export - Download Full Database JSON Snapshot before cleanup
-router.get('/admin/backup-export', requireAdminAuth, async (_req: Request, res: Response) => {
+// Helper: Best-effort cleanup of orphan Cloudinary images when articles are permanently purged
+async function cleanupOrphanCloudinaryImages(coverUrls: string[]): Promise<void> {
+  const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
+  const apiKey = process.env.CLOUDINARY_API_KEY?.trim();
+  const apiSecret = process.env.CLOUDINARY_API_SECRET?.trim();
+  if (!cloudName || !apiKey || !apiSecret || coverUrls.length === 0) return;
+
+  const publicIds = Array.from(
+    new Set(
+      coverUrls
+        .map((url) => {
+          if (!url || !url.includes('res.cloudinary.com')) return null;
+          const match = url.match(/\/upload\/(?:v\d+\/)?(ambition-news\/[^.?#]+)/);
+          return match ? match[1] : null;
+        })
+        .filter((id): id is string => Boolean(id))
+    )
+  ).slice(0, 50); // Cap per-batch external API calls
+
+  for (const publicId of publicIds) {
+    try {
+      const timestamp = Math.floor(Date.now() / 1000);
+      const signature = crypto
+        .createHash('sha1')
+        .update(`public_id=${publicId}&timestamp=${timestamp}${apiSecret}`)
+        .digest('hex');
+
+      const body = new URLSearchParams({
+        public_id: publicId,
+        api_key: apiKey,
+        timestamp: String(timestamp),
+        signature
+      });
+
+      await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/destroy`, {
+        method: 'POST',
+        body
+      });
+    } catch {
+      // Non-fatal: continue cleaning remaining assets
+    }
+  }
+}
+
+// 12. GET /api/admin/backup-export - Download Editorial Content JSON Snapshot before cleanup
+router.get('/admin/backup-export', requireAdminAuth, contentCreationLimiter, async (req: Request, res: Response) => {
   try {
     const snapshot = await generateFullDatabaseSnapshot();
+    const role = (req as AdminAuthRequest).adminUser?.role;
+
+    // Privilege boundary: strip system settings (2FA) & reporter PII for non-super-admin exports
+    const safeSnapshot =
+      role === 'super_admin'
+        ? snapshot
+        : {
+            ...snapshot,
+            data: {
+              articles: snapshot.data.articles,
+              mandiRates: snapshot.data.mandiRates,
+              videos: snapshot.data.videos,
+              reels: snapshot.data.reels,
+              advertisements: snapshot.data.advertisements
+            }
+          };
+
+    recordSecurityIncident({
+      eventType: 'ADMIN_BACKUP_EXPORTED',
+      severity: 'LOW',
+      ip: getClientIp(req),
+      userAgent: String(req.headers['user-agent'] || 'unknown').slice(0, 120),
+      method: 'GET',
+      path: '/api/admin/backup-export',
+      statusCode: 200,
+      message: `एडमिन (${role || 'admin'}) द्वारा JSON बैकअप एक्सपोर्ट डाउनलोड किया गया`
+    });
+
     const dateStr = new Date().toISOString().split('T')[0];
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Content-Disposition', `attachment; filename="anp-backup-${dateStr}.json"`);
-    res.send(JSON.stringify(snapshot, null, 2));
+    res.send(JSON.stringify(safeSnapshot, null, 2));
   } catch (err: any) {
     res.status(500).json({ success: false, message: 'बैकअप डाउनलोड करने में त्रुटि', error: err.message });
   }
 });
 
 // 13. POST /api/admin/cleanup-old - Safely purge trash, old articles, or old logs
-router.post('/admin/cleanup-old', requireAdminAuth, async (req: Request, res: Response) => {
+router.post('/admin/cleanup-old', requireAdminAuth, contentCreationLimiter, async (req: Request, res: Response) => {
   try {
     const { action, daysOld = 90 } = req.body || {};
+    const clientIp = getClientIp(req);
+    const userAgent = String(req.headers['user-agent'] || 'unknown').slice(0, 120);
 
     if (action === 'purge_trash') {
+      const toDelete = await Article.find({ deletedAt: { $ne: null } }).select('coverImage').lean();
       const result = await Article.deleteMany({ deletedAt: { $ne: null } });
+      cleanupOrphanCloudinaryImages(toDelete.map((a: any) => a.coverImage)).catch(() => {});
+
+      recordSecurityIncident({
+        eventType: 'ADMIN_STORAGE_CLEANUP',
+        severity: 'MEDIUM',
+        ip: clientIp,
+        userAgent,
+        method: 'POST',
+        path: '/api/admin/cleanup-old',
+        statusCode: 200,
+        message: `ट्रैश से ${result.deletedCount || 0} खबरें स्थायी रूप से हटाई गईं`
+      });
+
       return res.json({
         success: true,
         deletedCount: result.deletedCount || 0,
@@ -374,24 +462,64 @@ router.post('/admin/cleanup-old', requireAdminAuth, async (req: Request, res: Re
     if (action === 'purge_old_articles') {
       const safeDays = Math.max(30, Math.min(365, Number(daysOld) || 90));
       const cutoff = new Date(Date.now() - safeDays * 24 * 60 * 60 * 1000);
-      // Create an automatic safety snapshot before purging old articles
-      await createInternalSnapshot('AUTO', 'MANUAL_ON_DEMAND');
-      const result = await Article.deleteMany({
+
+      // Quota-aware safety: skip internal DB snapshot if MongoDB is already >=85% full to prevent quota failure
+      let skipInternalSnapshot = false;
+      try {
+        const dbStats = await mongoose.connection.db?.stats();
+        if (dbStats) {
+          const used = Number(dbStats.storageSize || 0) + Number(dbStats.indexSize || 0);
+          skipInternalSnapshot = used / (512 * 1024 * 1024) >= 0.85;
+        }
+      } catch {}
+
+      if (!skipInternalSnapshot) {
+        await createInternalSnapshot('AUTO', 'MANUAL_ON_DEMAND');
+      }
+
+      const oldFilter = {
         deletedAt: null,
         isFeatured: { $ne: true },
         isBreaking: { $ne: true },
         publishedAt: { $lt: cutoff }
+      };
+      const toDelete = await Article.find(oldFilter).select('coverImage').lean();
+      const result = await Article.deleteMany(oldFilter);
+      cleanupOrphanCloudinaryImages(toDelete.map((a: any) => a.coverImage)).catch(() => {});
+
+      recordSecurityIncident({
+        eventType: 'ADMIN_STORAGE_CLEANUP',
+        severity: 'MEDIUM',
+        ip: clientIp,
+        userAgent,
+        method: 'POST',
+        path: '/api/admin/cleanup-old',
+        statusCode: 200,
+        message: `${safeDays}+ दिन पुरानी ${result.deletedCount || 0} खबरें हटाई गईं (internalSnapshot=${!skipInternalSnapshot})`
       });
+
       return res.json({
         success: true,
         deletedCount: result.deletedCount || 0,
-        message: `🧹 ऑटो-बैकअप के बाद ${safeDays}+ दिन पुरानी ${result.deletedCount || 0} खबरें हटाई गईं।`
+        message: `🧹 ${safeDays}+ दिन पुरानी ${result.deletedCount || 0} खबरें हटाई गईं।`
       });
     }
 
     if (action === 'purge_old_logs') {
       const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
       const result = await SecurityLog.deleteMany({ timestamp: { $lt: cutoff } });
+
+      recordSecurityIncident({
+        eventType: 'ADMIN_STORAGE_CLEANUP',
+        severity: 'LOW',
+        ip: clientIp,
+        userAgent,
+        method: 'POST',
+        path: '/api/admin/cleanup-old',
+        statusCode: 200,
+        message: `30+ दिन पुराने ${result.deletedCount || 0} सुरक्षा लॉग साफ़ किए गए`
+      });
+
       return res.json({
         success: true,
         deletedCount: result.deletedCount || 0,

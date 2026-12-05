@@ -1625,7 +1625,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       </div>
 
       {/* 2a. LIVE STORAGE QUOTA, BACKUP & CLEANUP BAR */}
-      <AdminStorageBar isDark={isDark} onCleanupComplete={() => fetchTrashArticles()} />
+      <AdminStorageBar
+        isDark={isDark}
+        refreshTrigger={articles.length + trashArticles.length}
+        onCleanupComplete={() => fetchTrashArticles()}
+      />
 
       {/* 2b. QUICK ACTIONS BAR FOR BUSY EDITORS (DESKTOP) */}
       <div className="max-w-7xl mx-auto px-4 pt-3 pb-1 w-full hidden md:block">

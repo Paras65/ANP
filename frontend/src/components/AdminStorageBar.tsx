@@ -25,6 +25,7 @@ interface StorageStatusData {
 
 interface AdminStorageBarProps {
   isDark: boolean;
+  refreshTrigger?: number;
   onCleanupComplete?: () => void;
 }
 
@@ -34,7 +35,7 @@ function formatBytes(bytes = 0): string {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
-export const AdminStorageBar: React.FC<AdminStorageBarProps> = ({ isDark, onCleanupComplete }) => {
+export const AdminStorageBar: React.FC<AdminStorageBarProps> = ({ isDark, refreshTrigger = 0, onCleanupComplete }) => {
   const [status, setStatus] = useState<StorageStatusData | null>(null);
   const [loading, setLoading] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
@@ -55,7 +56,7 @@ export const AdminStorageBar: React.FC<AdminStorageBarProps> = ({ isDark, onClea
 
   useEffect(() => {
     fetchStorage();
-  }, []);
+  }, [refreshTrigger]);
 
   const handleDownloadBackup = async () => {
     setBusyAction('backup');
@@ -211,13 +212,32 @@ export const AdminStorageBar: React.FC<AdminStorageBarProps> = ({ isDark, onClea
                 onClick={() =>
                   handleCleanup(
                     'purge_old_articles',
-                    `90+ दिन पुरानी ${status.cleanupCounts.oldArticles90d} सामान्य खबरें हटाई जाएंगी (हटाने से पहले सर्वर पर ऑटो-बैकअप भी सेव होगा)। क्या आगे बढ़ें?`
+                    isCritical
+                      ? `स्टोरेज 85% से अधिक भरा है — कृपया पहले "बैकअप लें (JSON)" दबाकर बैकअप डाउनलोड करें। क्या आप 90+ दिन पुरानी ${status.cleanupCounts.oldArticles90d} सामान्य खबरें हटाना चाहते हैं?`
+                      : `90+ दिन पुरानी ${status.cleanupCounts.oldArticles90d} सामान्य खबरें हटाई जाएंगी (हटाने से पहले सर्वर पर ऑटो-बैकअप भी सेव होगा)। क्या आगे बढ़ें?`
                   )
                 }
                 className="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white flex items-center gap-1.5 transition cursor-pointer"
               >
                 <Trash2 size={12} />
                 <span>90+ दिन पुरानी हटाएं ({status.cleanupCounts.oldArticles90d})</span>
+              </button>
+            )}
+
+            {(status.cleanupCounts.securityLogsCount > 50 || (isWarning && status.cleanupCounts.securityLogsCount > 0)) && (
+              <button
+                type="button"
+                disabled={busyAction !== null}
+                onClick={() =>
+                  handleCleanup(
+                    'purge_old_logs',
+                    'क्या आप 30+ दिन पुराने सुरक्षा ऑडिट लॉग हटाकर डेटाबेस स्पेस खाली करना चाहते हैं?'
+                  )
+                }
+                className="px-3 py-1.5 rounded-xl text-[11px] font-bold bg-slate-700 hover:bg-slate-600 disabled:opacity-50 text-white flex items-center gap-1.5 transition cursor-pointer"
+              >
+                <Trash2 size={12} />
+                <span>पुराने लॉग साफ़ करें</span>
               </button>
             )}
 
