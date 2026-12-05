@@ -114,7 +114,15 @@ export const AdminStorageBar: React.FC<AdminStorageBarProps> = ({
 
   if (!status) return null;
 
-  const pct = status.mongo.percent;
+  // Admin view: 200 MB = 100% safety threshold; Super Admin view: actual 512 MB Atlas quota
+  const adminLimitBytes = 200 * 1024 * 1024;
+  const pct = readOnly
+    ? Math.min(100, Number(((status.mongo.usedBytes / adminLimitBytes) * 100).toFixed(1)))
+    : status.mongo.percent;
+  const cloudinaryPct =
+    status.cloudinary.usedBytes && status.cloudinary.limitBytes
+      ? Math.min(100, Number(((status.cloudinary.usedBytes / status.cloudinary.limitBytes) * 100).toFixed(1)))
+      : 0;
   const isCritical = pct >= 85;
   const isWarning = pct >= 65 && pct < 85;
   const barColor = isCritical ? 'bg-red-500' : isWarning ? 'bg-amber-500' : 'bg-emerald-500';
@@ -133,15 +141,15 @@ export const AdminStorageBar: React.FC<AdminStorageBarProps> = ({
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           {/* Storage Meters */}
           <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {/* MongoDB Atlas Quota */}
+            {/* Article / MongoDB Storage Quota */}
             <div>
               <div className="flex items-center justify-between text-xs font-bold mb-1">
                 <span className={`flex items-center gap-1.5 ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
                   <HardDrive size={14} className={isCritical ? 'text-red-400' : 'text-emerald-400'} />
-                  MongoDB स्टोरेज ({pct}%)
+                  {readOnly ? 'समाचार व टेक्स्ट स्टोरेज' : `MongoDB स्टोरेज (${pct}%)`}
                 </span>
                 <span className={`text-[11px] font-mono ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                  {formatBytes(status.mongo.usedBytes)} / 512 MB
+                  {readOnly ? `${pct}% उपयोग` : `${formatBytes(status.mongo.usedBytes)} / 512 MB`}
                 </span>
               </div>
               <div className={`w-full h-2 rounded-full overflow-hidden ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`}>
@@ -157,27 +165,29 @@ export const AdminStorageBar: React.FC<AdminStorageBarProps> = ({
               )}
             </div>
 
-            {/* Cloudinary Media Quota */}
+            {/* Image / Cloudinary Media Quota */}
             {status.cloudinary.configured && (
               <div>
                 <div className="flex items-center justify-between text-xs font-bold mb-1">
                   <span className={`flex items-center gap-1.5 ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
                     <Cloud size={14} className="text-sky-400" />
-                    Cloudinary मीडिया ({status.cloudinary.resources ?? 0} फ़ाइलें)
+                    {readOnly
+                      ? 'फोटो व मीडिया स्टोरेज'
+                      : `Cloudinary मीडिया (${status.cloudinary.resources ?? 0} फ़ाइलें)`}
                   </span>
                   <span className={`text-[11px] font-mono ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                    {status.cloudinary.usedBytes !== undefined ? formatBytes(status.cloudinary.usedBytes) : 'सक्रिय'}
+                    {readOnly
+                      ? `${cloudinaryPct}% उपयोग`
+                      : status.cloudinary.usedBytes !== undefined
+                      ? formatBytes(status.cloudinary.usedBytes)
+                      : 'सक्रिय'}
                   </span>
                 </div>
                 <div className={`w-full h-2 rounded-full overflow-hidden ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`}>
                   <div
                     className="h-full bg-sky-500 transition-all duration-500"
                     style={{
-                      width: `${
-                        status.cloudinary.usedBytes && status.cloudinary.limitBytes
-                          ? Math.max(2, Math.min(100, (status.cloudinary.usedBytes / status.cloudinary.limitBytes) * 100))
-                          : 4
-                      }%`
+                      width: `${Math.max(2, cloudinaryPct || 4)}%`
                     }}
                   />
                 </div>
