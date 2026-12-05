@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { logger } from '../utils/logger.js';
 import { recordSecurityIncident } from '../services/securityAudit.service.js';
+import { getClientIp } from '../utils/jwtSecret.js';
 
 function cleanObject(obj: any, onThreatDetected?: (key: string) => void): any {
   if (!obj || typeof obj !== 'object') {
@@ -67,7 +68,7 @@ export function sanitizeInputs(req: Request, _res: Response, next: NextFunction)
   }
 
   if (threats.length > 0) {
-    const clientIp = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown';
+    const clientIp = getClientIp(req);
     const userAgent = String(req.headers['user-agent'] || 'unknown').slice(0, 120);
     
     logger.warn(

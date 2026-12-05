@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { recordSecurityIncident } from '../services/securityAudit.service.js';
-import { getJwtSecret } from '../utils/jwtSecret.js';
+import { getJwtSecret, getPinDigest, getClientIp } from '../utils/jwtSecret.js';
 
 export interface AdminAuthRequest extends Request {
   adminUser?: {
@@ -24,7 +24,7 @@ export interface SuperAdminAuthRequest extends Request {
  * Validates HS256 signed tokens for admin or super_admin
  */
 export async function requireAdminAuth(req: Request, res: Response, next: NextFunction) {
-  const clientIp = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown';
+  const clientIp = getClientIp(req);
   const userAgent = String(req.headers['user-agent'] || 'unknown').slice(0, 120);
 
   try {
@@ -71,6 +71,7 @@ export async function requireAdminAuth(req: Request, res: Response, next: NextFu
     const decoded = jwt.verify(token, secret, { algorithms: ['HS256'] }) as {
       role: string;
       desk?: string;
+      pinDigest?: string;
       iat?: number;
     };
 
@@ -90,6 +91,18 @@ export async function requireAdminAuth(req: Request, res: Response, next: NextFu
       return res.status(403).json({
         success: false,
         error: 'Forbidden: इस कार्य हेतु एडमिन अधिकार आवश्यक हैं'
+      });
+    }
+
+    // Enterprise Instant Revocation Check: if PIN was rotated, reject old tokens
+    const expectedEnvPin = decoded.role === 'super_admin'
+      ? process.env.SUPER_ADMIN_PIN?.trim()
+      : process.env.ADMIN_PIN?.trim();
+    if (expectedEnvPin && decoded.pinDigest !== getPinDigest(expectedEnvPin)) {
+      return res.status(401).json({
+        success: false,
+        expired: true,
+        error: 'Session Revoked: पिन बदले जाने के कारण सत्र समाप्त कर दिया गया है, कृपया पुनः लॉगिन करें'
       });
     }
 
@@ -142,7 +155,7 @@ export async function requireAdminAuth(req: Request, res: Response, next: NextFu
  * Disallows regular editorial admins from accessing security governance and telemetry.
  */
 export async function requireSuperAdminAuth(req: Request, res: Response, next: NextFunction) {
-  const clientIp = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown';
+  const clientIp = getClientIp(req);
   const userAgent = String(req.headers['user-agent'] || 'unknown').slice(0, 120);
 
   try {
@@ -189,6 +202,7 @@ export async function requireSuperAdminAuth(req: Request, res: Response, next: N
     const decoded = jwt.verify(token, secret, { algorithms: ['HS256'] }) as {
       role: string;
       level?: string;
+      pinDigest?: string;
       iat?: number;
     };
 
@@ -207,6 +221,16 @@ export async function requireSuperAdminAuth(req: Request, res: Response, next: N
       return res.status(403).json({
         success: false,
         error: 'Forbidden: इस कार्य हेतु सुपर एडमिन (Root) विशेषाधिकार आवश्यक हैं'
+      });
+    }
+
+    // Enterprise Instant Revocation Check for Super Admin PIN rotation
+    const expectedMasterPin = process.env.SUPER_ADMIN_PIN?.trim();
+    if (expectedMasterPin && decoded.pinDigest !== getPinDigest(expectedMasterPin)) {
+      return res.status(401).json({
+        success: false,
+        expired: true,
+        error: 'Session Revoked: मास्टर पिन बदले जाने के कारण सत्र समाप्त कर दिया गया है'
       });
     }
 

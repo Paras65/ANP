@@ -2,7 +2,11 @@ import mongoose from 'mongoose';
 
 export const connectDB = async (): Promise<void> => {
   try {
-    const connStr = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/ambition_news';
+    const envUri = process.env.MONGODB_URI?.trim();
+    if (!envUri && process.env.NODE_ENV === 'production') {
+      throw new Error('FATAL: MONGODB_URI environment variable is not configured in production.');
+    }
+    const connStr = envUri || 'mongodb://127.0.0.1:27017/ambition_news';
     await mongoose.connect(connStr, {
       maxPoolSize: 20, // Prevents Atlas connection exhaustion on burst traffic
       minPoolSize: 5,  // Keeps warmed connections ready

@@ -4,7 +4,7 @@ import jwt from 'jsonwebtoken';
 import { requireAdminAuth } from '../middleware/auth.middleware.js';
 import { authLimiter } from '../middleware/rateLimiter.middleware.js';
 import { TwoFactorService } from '../services/twoFactor.service.js';
-import { getJwtSecret } from '../utils/jwtSecret.js';
+import { getJwtSecret, getPinDigest, getClientIp } from '../utils/jwtSecret.js';
 import { 
   recordSecurityIncident, 
   getSecurityDashboardStats, 
@@ -14,10 +14,11 @@ import {
 const router = Router();
 
 function generateAdminJwt(): string {
+  const activePin = process.env.ADMIN_PIN?.trim() || '';
   return jwt.sign(
-    { role: 'admin', desk: 'editorial' },
+    { role: 'admin', desk: 'editorial', ...(activePin ? { pinDigest: getPinDigest(activePin) } : {}) },
     getJwtSecret(),
-    { expiresIn: '7d' }
+    { expiresIn: '24h' }
   );
 }
 
@@ -73,7 +74,7 @@ router.post('/auth/verify-admin', authLimiter, async (req: Request, res: Respons
         token: generateAdminJwt()
       });
     } else {
-      const clientIp = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown';
+      const clientIp = getClientIp(req);
       const userAgent = String(req.headers['user-agent'] || 'unknown').slice(0, 120);
 
       recordSecurityIncident({
@@ -119,7 +120,7 @@ router.post('/auth/verify-2fa', authLimiter, async (req: Request, res: Response)
       recordSecurityIncident({
         eventType: 'EMERGENCY_BACKUP_CODE_USED',
         severity: 'MEDIUM',
-        ip: (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown',
+        ip: getClientIp(req),
         message: `एडमिन द्वारा आपातकालीन बैकअप कोड का उपयोग किया गया। शेष कोड: ${verifyResult.remainingBackupCodes}`
       });
 
@@ -184,7 +185,7 @@ router.post('/admin/2fa/verify-and-enable', requireAdminAuth, async (req: Reques
     recordSecurityIncident({
       eventType: 'TWO_FACTOR_ENABLED',
       severity: 'HIGH',
-      ip: (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown',
+      ip: getClientIp(req),
       message: 'एडमिन द्वारा न्यूज़ पोर्टल खाते के लिए 2FA प्रमाणीकरण सक्रिय किया गया (RFC 6238 TOTP)'
     });
 
@@ -202,7 +203,7 @@ router.post('/admin/2fa/disable', requireAdminAuth, async (req: Request, res: Re
     recordSecurityIncident({
       eventType: 'TWO_FACTOR_DISABLED',
       severity: 'HIGH',
-      ip: (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown',
+      ip: getClientIp(req),
       message: 'एडमिन द्वारा 2FA प्रमाणीकरण निष्क्रिय किया गया'
     });
 
@@ -239,7 +240,7 @@ router.delete('/admin/security/logs', requireAdminAuth, async (_req: Request, re
 // 10. POST /api/admin/security/test-probe - Super Admin Security Probe Simulation
 router.post('/admin/security/test-probe', requireAdminAuth, async (req: Request, res: Response) => {
   try {
-    const clientIp = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown';
+    const clientIp = getClientIp(req);
     const userAgent = String(req.headers['user-agent'] || 'unknown').slice(0, 120);
 
     recordSecurityIncident({

@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { Article } from '../models/Article.model.js';
 import { MandiRate } from '../models/MandiRate.model.js';
 import { User } from '../models/User.model.js';
@@ -148,57 +149,60 @@ export async function restoreDatabaseFromSnapshot(payload: DatabaseSnapshotPaylo
   let restoredReels = 0;
   let restoredAds = 0;
 
+  const safeUpsert = async (Model: any, doc: any) => {
+    if (!doc || typeof doc !== 'object' || !mongoose.Types.ObjectId.isValid(String(doc._id))) {
+      return false;
+    }
+    const { _id, ...fields } = doc;
+    await Model.findByIdAndUpdate(_id, { $set: fields }, { upsert: true });
+    return true;
+  };
+
   // 1. Restore Articles
   if (Array.isArray(payload.data.articles) && payload.data.articles.length > 0) {
     for (const art of payload.data.articles) {
-      if (!art._id || !art.title) continue;
-      await Article.findByIdAndUpdate(art._id, art, { upsert: true });
-      restoredArticles++;
+      if (!art?.title) continue;
+      if (await safeUpsert(Article, art)) restoredArticles++;
     }
   }
 
   // 2. Restore Mandi Rates
   if (Array.isArray(payload.data.mandiRates) && payload.data.mandiRates.length > 0) {
     for (const m of payload.data.mandiRates) {
-      if (!m._id || !m.cropName) continue;
-      await MandiRate.findByIdAndUpdate(m._id, m, { upsert: true });
-      restoredMandi++;
+      if (!m?.crop && !m?.cropName) continue;
+      if (await safeUpsert(MandiRate, m)) restoredMandi++;
     }
   }
 
   // 3. Restore Reporters
   if (Array.isArray(payload.data.reporters) && payload.data.reporters.length > 0) {
     for (const r of payload.data.reporters) {
-      if (!r._id || !r.name) continue;
-      await User.findByIdAndUpdate(r._id, r, { upsert: true });
-      restoredReporters++;
+      if (!r?.name) continue;
+      if (await safeUpsert(User, r)) restoredReporters++;
     }
   }
 
   // 4. Restore Videos
   if (Array.isArray(payload.data.videos) && payload.data.videos.length > 0) {
     for (const v of payload.data.videos) {
-      if (!v._id || !v.title) continue;
-      await Video.findByIdAndUpdate(v._id, v, { upsert: true });
-      restoredVideos++;
+      if (!v?.title) continue;
+      if (await safeUpsert(Video, v)) restoredVideos++;
     }
   }
 
   // 5. Restore Reels
   if (Array.isArray(payload.data.reels) && payload.data.reels.length > 0) {
     for (const r of payload.data.reels) {
-      if (!r._id || !r.caption) continue;
-      await Reel.findByIdAndUpdate(r._id, r, { upsert: true });
-      restoredReels++;
+      if (!r?.caption) continue;
+      if (await safeUpsert(Reel, r)) restoredReels++;
     }
   }
 
   // 6. Restore Ads
   if (Array.isArray(payload.data.advertisements) && payload.data.advertisements.length > 0) {
     for (const ad of payload.data.advertisements) {
-      if (!ad._id || !ad.title) continue;
-      await Advertisement.findByIdAndUpdate(ad._id, ad, { upsert: true });
-      restoredAds++;
+      if (!ad?.title) continue;
+      if (await safeUpsert(Advertisement, ad)) restoredAds++;
     }
   }
 

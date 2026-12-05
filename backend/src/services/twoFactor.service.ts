@@ -6,6 +6,7 @@ import {
   verifyAndConsumeBackupCode, 
   getOtpAuthUrl 
 } from '../utils/totp.js';
+import { encryptAtRest, decryptAtRest } from '../utils/jwtSecret.js';
 
 export interface TwoFactorStatus {
   enabled: boolean;
@@ -55,7 +56,7 @@ export class TwoFactorService {
       { key: pendingKey },
       {
         key: pendingKey,
-        value: { secret, hashedBackupCodes: hashedCodes, createdAt: new Date() }
+        value: { secret: encryptAtRest(secret), hashedBackupCodes: hashedCodes, createdAt: new Date() }
       },
       { upsert: true, new: true }
     );
@@ -76,7 +77,8 @@ export class TwoFactorService {
       throw new Error('कोई लंबित 2FA सेटअप नहीं मिला। कृपया पुनः सेटअप प्रारंभ करें।');
     }
 
-    const isValid = verifyTOTP(String(code).trim(), pending.value.secret);
+    const plainSecret = decryptAtRest(pending.value.secret);
+    const isValid = verifyTOTP(String(code).trim(), plainSecret);
     if (!isValid) {
       return false;
     }
@@ -110,8 +112,10 @@ export class TwoFactorService {
 
     const code = String(inputCode).trim();
 
+    const plainSecret = decryptAtRest(setting.value.secret);
+
     // 1. Check dynamic 6-digit TOTP
-    if (verifyTOTP(code, setting.value.secret)) {
+    if (verifyTOTP(code, plainSecret)) {
       return {
         valid: true,
         isBackupCode: false,

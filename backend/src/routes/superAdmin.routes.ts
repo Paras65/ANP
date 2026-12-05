@@ -11,7 +11,7 @@ import { Setting } from '../models/Setting.model.js';
 import { BackupSnapshot } from '../models/BackupSnapshot.model.js';
 import { authLimiter } from '../middleware/rateLimiter.middleware.js';
 import { requireSuperAdminAuth } from '../middleware/auth.middleware.js';
-import { getJwtSecret } from '../utils/jwtSecret.js';
+import { getJwtSecret, getPinDigest, getClientIp } from '../utils/jwtSecret.js';
 import { 
   getSecurityDashboardStats, 
   clearSecurityLogs, 
@@ -27,10 +27,16 @@ import {
 const router = Router();
 
 function generateSuperAdminJwt(): string {
+  const activePin = process.env.SUPER_ADMIN_PIN?.trim() || '';
   return jwt.sign(
-    { role: 'super_admin', level: 'root', desk: 'security_governance' },
+    {
+      role: 'super_admin',
+      level: 'root',
+      desk: 'security_governance',
+      ...(activePin ? { pinDigest: getPinDigest(activePin) } : {})
+    },
     getJwtSecret(),
-    { expiresIn: '24h' }
+    { expiresIn: '4h' }
   );
 }
 
@@ -86,7 +92,7 @@ router.post('/auth/login', authLimiter, async (req: Request, res: Response) => {
         token: generateSuperAdminJwt()
       });
     } else {
-      const clientIp = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown';
+      const clientIp = getClientIp(req);
       const userAgent = String(req.headers['user-agent'] || 'unknown').slice(0, 120);
 
       recordSecurityIncident({
@@ -132,7 +138,7 @@ router.post('/auth/verify-2fa', authLimiter, async (req: Request, res: Response)
       recordSecurityIncident({
         eventType: 'EMERGENCY_BACKUP_CODE_USED',
         severity: 'MEDIUM',
-        ip: (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown',
+        ip: getClientIp(req),
         message: `सुपर एडमिन द्वारा आपातकालीन बैकअप कोड का उपयोग किया गया। शेष कोड: ${verifyResult.remainingBackupCodes}`
       });
 
@@ -182,7 +188,7 @@ router.delete('/security/logs', requireSuperAdminAuth, async (_req: Request, res
 // 5. POST /api/super-admin/security/test-probe - Test Security Incident Probe
 router.post('/security/test-probe', requireSuperAdminAuth, async (req: Request, res: Response) => {
   try {
-    const clientIp = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown';
+    const clientIp = getClientIp(req);
     const userAgent = String(req.headers['user-agent'] || 'unknown').slice(0, 120);
 
     recordSecurityIncident({
@@ -291,7 +297,7 @@ router.post('/2fa/verify-and-enable', requireSuperAdminAuth, async (req: Request
     recordSecurityIncident({
       eventType: 'TWO_FACTOR_ENABLED',
       severity: 'CRITICAL',
-      ip: (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown',
+      ip: getClientIp(req),
       message: 'सुपर एडमिन द्वारा बैंक-ग्रेड 2FA प्रमाणीकरण सक्रिय किया गया (RFC 6238 TOTP)'
     });
 
@@ -309,7 +315,7 @@ router.post('/2fa/disable', requireSuperAdminAuth, async (req: Request, res: Res
     recordSecurityIncident({
       eventType: 'TWO_FACTOR_DISABLED',
       severity: 'CRITICAL',
-      ip: (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown',
+      ip: getClientIp(req),
       message: 'सुपर एडमिन द्वारा 2FA सुरक्षा निष्क्रिय की गई'
     });
 
