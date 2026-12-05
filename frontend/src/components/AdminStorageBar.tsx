@@ -43,7 +43,7 @@ export const AdminStorageBar: React.FC<AdminStorageBarProps> = ({ isDark, refres
   const fetchStorage = async () => {
     setLoading(true);
     try {
-      const res = await api.get<{ success: boolean; data?: StorageStatusData }>('/admin/storage-status');
+      const res = await api.get<{ success: boolean; data?: StorageStatusData }>('/super-admin/storage-status');
       if (res.data?.success && res.data.data) {
         setStatus(res.data.data);
       }
@@ -61,7 +61,7 @@ export const AdminStorageBar: React.FC<AdminStorageBarProps> = ({ isDark, refres
   const handleDownloadBackup = async () => {
     setBusyAction('backup');
     try {
-      const res = await api.get('/admin/backup-export', { responseType: 'blob' });
+      const res = await api.get('/super-admin/backup/export', { responseType: 'blob' });
       const blob = new Blob([res.data], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -92,7 +92,7 @@ export const AdminStorageBar: React.FC<AdminStorageBarProps> = ({ isDark, refres
 
     setBusyAction(action);
     try {
-      const res = await api.post('/admin/cleanup-old', { action, daysOld: 90 });
+      const res = await api.post('/super-admin/cleanup-old', { action, daysOld: 90 });
       if (res.data?.success) {
         notifyToast(res.data.message || 'क्लीनअप पूर्ण हुआ!', 'success');
         await fetchStorage();

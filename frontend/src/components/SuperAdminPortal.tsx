@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import api, { setSuperAdminToken, clearAllAuthTokens, persistAuthToken } from '../api/client';
 import { SecurityMonitorView } from './SecurityMonitorView';
+import { AdminStorageBar } from './AdminStorageBar';
 import { notifyToast, notifyConfirm } from '../utils/appNotify';
 
 interface SuperAdminPortalProps {
@@ -653,6 +654,9 @@ export const SuperAdminPortal: React.FC<SuperAdminPortalProps> = ({
           </div>
         </div>
       </header>
+
+      {/* 1b. LIVE STORAGE QUOTA, BACKUP & CLEANUP BAR (SUPER ADMIN ONLY) */}
+      <AdminStorageBar isDark={isDark} onCleanupComplete={fetchDbMetrics} />
 
       {/* 2. TABS NAVIGATION */}
       <div className="border-b border-slate-800 bg-slate-900/40">

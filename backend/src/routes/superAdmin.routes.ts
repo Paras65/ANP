@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
+import mongoose from 'mongoose';
 import { Article } from '../models/Article.model.js';
 import { Video } from '../models/Video.model.js';
 import { Reel } from '../models/Reel.model.js';
@@ -9,7 +10,7 @@ import { User } from '../models/User.model.js';
 import { SecurityLog } from '../models/SecurityLog.model.js';
 import { Setting } from '../models/Setting.model.js';
 import { BackupSnapshot } from '../models/BackupSnapshot.model.js';
-import { authLimiter } from '../middleware/rateLimiter.middleware.js';
+import { authLimiter, contentCreationLimiter } from '../middleware/rateLimiter.middleware.js';
 import { requireSuperAdminAuth } from '../middleware/auth.middleware.js';
 import { getJwtSecret, getPinDigest, getClientIp } from '../utils/jwtSecret.js';
 import { 
@@ -419,6 +420,232 @@ router.post('/backup/snapshots/:id/restore', requireSuperAdminAuth, async (req: 
     });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Helper: Best-effort cleanup of orphan Cloudinary images when articles are permanently purged
+async function cleanupOrphanCloudinaryImages(coverUrls: string[]): Promise<void> {
+  const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
+  const apiKey = process.env.CLOUDINARY_API_KEY?.trim();
+  const apiSecret = process.env.CLOUDINARY_API_SECRET?.trim();
+  if (!cloudName || !apiKey || !apiSecret || coverUrls.length === 0) return;
+
+  const publicIds = Array.from(
+    new Set(
+      coverUrls
+        .map((url) => {
+          if (!url || !url.includes('res.cloudinary.com')) return null;
+          const match = url.match(/\/upload\/(?:v\d+\/)?(ambition-news\/[^.?#]+)/);
+          return match ? match[1] : null;
+        })
+        .filter((id): id is string => Boolean(id))
+    )
+  ).slice(0, 50);
+
+  for (const publicId of publicIds) {
+    try {
+      const timestamp = Math.floor(Date.now() / 1000);
+      const signature = crypto
+        .createHash('sha1')
+        .update(`public_id=${publicId}&timestamp=${timestamp}${apiSecret}`)
+        .digest('hex');
+
+      const body = new URLSearchParams({
+        public_id: publicId,
+        api_key: apiKey,
+        timestamp: String(timestamp),
+        signature
+      });
+
+      await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/destroy`, {
+        method: 'POST',
+        body
+      });
+    } catch {
+      // Non-fatal
+    }
+  }
+}
+
+// 16. GET /api/super-admin/storage-status - Live MongoDB (512MB) & Cloudinary storage quota telemetry
+router.get('/storage-status', requireSuperAdminAuth, async (_req: Request, res: Response) => {
+  try {
+    const db = mongoose.connection.db;
+    const mongoLimitBytes = 512 * 1024 * 1024;
+    let mongoUsedBytes = 0;
+    let mongoDataBytes = 0;
+
+    if (db) {
+      const stats = await db.stats();
+      mongoDataBytes = Number(stats.dataSize || 0);
+      mongoUsedBytes = Number(stats.storageSize || 0) + Number(stats.indexSize || 0);
+    }
+
+    const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+    const [trashedArticles, oldArticles90d, securityLogsCount] = await Promise.all([
+      Article.countDocuments({ deletedAt: { $ne: null } }),
+      Article.countDocuments({
+        deletedAt: null,
+        isFeatured: { $ne: true },
+        isBreaking: { $ne: true },
+        publishedAt: { $lt: ninetyDaysAgo }
+      }),
+      SecurityLog.countDocuments()
+    ]);
+
+    let cloudinary: { configured: boolean; usedBytes?: number; limitBytes?: number; resources?: number } = {
+      configured: Boolean(process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET)
+    };
+
+    if (cloudinary.configured) {
+      try {
+        const cloudName = process.env.CLOUDINARY_CLOUD_NAME!.trim();
+        const auth = Buffer.from(
+          `${process.env.CLOUDINARY_API_KEY!.trim()}:${process.env.CLOUDINARY_API_SECRET!.trim()}`
+        ).toString('base64');
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 3000);
+        const cRes = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/usage`, {
+          headers: { Authorization: `Basic ${auth}` },
+          signal: controller.signal
+        });
+        clearTimeout(timer);
+        if (cRes.ok) {
+          const cData: any = await cRes.json();
+          cloudinary = {
+            configured: true,
+            usedBytes: Number(cData?.storage?.usage || 0),
+            limitBytes: Number(cData?.storage?.limit || 25 * 1024 * 1024 * 1024),
+            resources: Number(cData?.resources || 0)
+          };
+        }
+      } catch {
+        // Ignore transient Cloudinary usage API timeout
+      }
+    }
+
+    res.json({
+      success: true,
+      data: {
+        mongo: {
+          usedBytes: mongoUsedBytes,
+          dataBytes: mongoDataBytes,
+          limitBytes: mongoLimitBytes,
+          percent: Math.min(100, Number(((mongoUsedBytes / mongoLimitBytes) * 100).toFixed(2)))
+        },
+        cloudinary,
+        cleanupCounts: {
+          trashedArticles,
+          oldArticles90d,
+          securityLogsCount
+        }
+      }
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: 'स्टोरेज स्थिति लोड करने में त्रुटि', error: err.message });
+  }
+});
+
+// 17. POST /api/super-admin/cleanup-old - Safely purge trash, old articles, or old logs (Super Admin only)
+router.post('/cleanup-old', requireSuperAdminAuth, contentCreationLimiter, async (req: Request, res: Response) => {
+  try {
+    const { action, daysOld = 90 } = req.body || {};
+    const clientIp = getClientIp(req);
+    const userAgent = String(req.headers['user-agent'] || 'unknown').slice(0, 120);
+
+    if (action === 'purge_trash') {
+      const toDelete = await Article.find({ deletedAt: { $ne: null } }).select('coverImage').lean();
+      const result = await Article.deleteMany({ deletedAt: { $ne: null } });
+      cleanupOrphanCloudinaryImages(toDelete.map((a: any) => a.coverImage)).catch(() => {});
+
+      recordSecurityIncident({
+        eventType: 'SUPER_ADMIN_STORAGE_CLEANUP',
+        severity: 'MEDIUM',
+        ip: clientIp,
+        userAgent,
+        method: 'POST',
+        path: '/api/super-admin/cleanup-old',
+        statusCode: 200,
+        message: `सुपर एडमिन द्वारा ट्रैश से ${result.deletedCount || 0} खबरें स्थायी रूप से हटाई गईं`
+      });
+
+      return res.json({
+        success: true,
+        deletedCount: result.deletedCount || 0,
+        message: `🗑️ ट्रैश से ${result.deletedCount || 0} पुरानी खबरें स्थायी रूप से हटाई गईं।`
+      });
+    }
+
+    if (action === 'purge_old_articles') {
+      const safeDays = Math.max(30, Math.min(365, Number(daysOld) || 90));
+      const cutoff = new Date(Date.now() - safeDays * 24 * 60 * 60 * 1000);
+
+      let skipInternalSnapshot = false;
+      try {
+        const dbStats = await mongoose.connection.db?.stats();
+        if (dbStats) {
+          const used = Number(dbStats.storageSize || 0) + Number(dbStats.indexSize || 0);
+          skipInternalSnapshot = used / (512 * 1024 * 1024) >= 0.85;
+        }
+      } catch {}
+
+      if (!skipInternalSnapshot) {
+        await createInternalSnapshot('AUTO', 'MANUAL_ON_DEMAND');
+      }
+
+      const oldFilter = {
+        deletedAt: null,
+        isFeatured: { $ne: true },
+        isBreaking: { $ne: true },
+        publishedAt: { $lt: cutoff }
+      };
+      const toDelete = await Article.find(oldFilter).select('coverImage').lean();
+      const result = await Article.deleteMany(oldFilter);
+      cleanupOrphanCloudinaryImages(toDelete.map((a: any) => a.coverImage)).catch(() => {});
+
+      recordSecurityIncident({
+        eventType: 'SUPER_ADMIN_STORAGE_CLEANUP',
+        severity: 'MEDIUM',
+        ip: clientIp,
+        userAgent,
+        method: 'POST',
+        path: '/api/super-admin/cleanup-old',
+        statusCode: 200,
+        message: `सुपर एडमिन द्वारा ${safeDays}+ दिन पुरानी ${result.deletedCount || 0} खबरें हटाई गईं (internalSnapshot=${!skipInternalSnapshot})`
+      });
+
+      return res.json({
+        success: true,
+        deletedCount: result.deletedCount || 0,
+        message: `🧹 ${safeDays}+ दिन पुरानी ${result.deletedCount || 0} खबरें हटाई गईं।`
+      });
+    }
+
+    if (action === 'purge_old_logs') {
+      const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+      const result = await SecurityLog.deleteMany({ timestamp: { $lt: cutoff } });
+
+      recordSecurityIncident({
+        eventType: 'SUPER_ADMIN_STORAGE_CLEANUP',
+        severity: 'LOW',
+        ip: clientIp,
+        userAgent,
+        method: 'POST',
+        path: '/api/super-admin/cleanup-old',
+        statusCode: 200,
+        message: `सुपर एडमिन द्वारा 30+ दिन पुराने ${result.deletedCount || 0} सुरक्षा लॉग साफ़ किए गए`
+      });
+
+      return res.json({
+        success: true,
+        deletedCount: result.deletedCount || 0,
+        message: `🛡️ 30+ दिन पुराने ${result.deletedCount || 0} सुरक्षा लॉग साफ़ किए गए।`
+      });
+    }
+
+    return res.status(400).json({ success: false, message: 'अमान्य क्लीनअप विकल्प' });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: 'क्लीनअप विफल रहा', error: err.message });
   }
 });
 
