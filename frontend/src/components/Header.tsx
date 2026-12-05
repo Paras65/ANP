@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ShieldCheck, Sun, Moon, MapPin, Smartphone, Monitor, Search, Bookmark, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Sun, Moon, MapPin, Smartphone, Monitor, Search, Bookmark, ChevronLeft, ChevronRight } from 'lucide-react';
 import { YoutubeIcon, InstagramIcon, WhatsAppIcon, FacebookIcon } from './SocialIcons';
 import { SOCIAL_LINKS } from '../data/mockData';
 import type { TabType } from './BottomNav';
@@ -11,7 +11,7 @@ interface HeaderProps {
   setSelectedState: (state: 'chhattisgarh' | 'madhya-pradesh') => void;
   selectedCategory: string;
   setSelectedCategory: (cat: string) => void;
-  onOpenAdminPortal: () => void;
+  onOpenAdminPortal?: () => void;
   onShareAppWhatsApp?: () => void;
   backendSynced: boolean;
   isMobileDeviceView?: boolean;
@@ -47,7 +47,7 @@ export const Header: React.FC<HeaderProps> = ({
   setSelectedState,
   selectedCategory,
   setSelectedCategory,
-  onOpenAdminPortal,
+  onOpenAdminPortal: _onOpenAdminPortal,
   onShareAppWhatsApp,
   backendSynced,
   isMobileDeviceView,
@@ -418,19 +418,6 @@ export const Header: React.FC<HeaderProps> = ({
               <span className="hidden sm:inline text-xs">खबर भेजें</span>
             </button>
           )}
-
-          {/* Admin Desk Button (Desktop & Tablet display) */}
-          <button 
-            onClick={onOpenAdminPortal}
-            aria-label="संपादकीय एवं एडमिन पोर्टल खोलें"
-            className={`hidden sm:flex text-xs font-bold p-2 sm:px-3 sm:py-2 rounded-xl border items-center gap-1.5 transition active:scale-95 shadow shrink-0 min-h-[38px] sm:min-h-[40px] ${
-              isDark ? 'bg-slate-800/90 hover:bg-slate-700 text-slate-200 border-slate-700/80' : 'bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-300'
-            }`}
-            title="Open Editorial & Admin Desk"
-          >
-            <ShieldCheck size={15} className="text-amber-400 shrink-0" />
-            <span className="hidden sm:inline text-xs">एडमिन</span>
-          </button>
 
           {/* WhatsApp Share App Button - shown on tablet & desktop */}
           {onShareAppWhatsApp && (

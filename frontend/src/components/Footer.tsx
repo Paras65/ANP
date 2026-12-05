@@ -15,7 +15,7 @@ interface FooterProps {
 
 export const Footer: React.FC<FooterProps> = ({ 
   isDark, 
-  onOpenAdminPortal, 
+  onOpenAdminPortal: _onOpenAdminPortal, 
   onOpenReporterModal,
   onOpenCompliance,
   onSelectTab,
@@ -379,16 +379,8 @@ export const Footer: React.FC<FooterProps> = ({
                 >
                   📢 खबर भेजें (नागरिक रिपोर्टर)
                 </button>
-                <span>•</span>
               </>
             )}
-            <button
-              type="button"
-              onClick={onOpenAdminPortal}
-              className="text-amber-400 hover:text-amber-300 font-bold hover:underline transition"
-            >
-              🔐 रिपोर्टर व एडमिन डेस्क
-            </button>
           </div>
         </div>
 
